@@ -85,13 +85,25 @@
         'Después cargá tus gastos e ingresos con <b>+ Cargar</b>.</div>';
     }
 
+    // Recordatorio: más de 7 días sin respaldo y con cambios desde entonces.
+    var rec = L.recordatorioRespaldo(S.prefs.ultimoRespaldo, S.prefs.cambiosDesde, hoy, 7);
+    var recordatorio = rec
+      ? '<section class="tarjeta alerta recordatorio" role="status">' +
+          '<b>' + (rec.nunca
+            ? 'Hace ' + rec.dias + ' días que cargás datos sin ningún respaldo'
+            : 'Hace ' + rec.dias + ' días que no hacés un respaldo') + '</b>' +
+          '<div class="sub">Si perdés o cambiás el celular, el respaldo es la única copia de tus datos.</div>' +
+          '<button class="secundario" type="button" data-accion="exportar-json">Descargar respaldo</button>' +
+        '</section>'
+      : '';
+
     var top = mes.gastosCategorias.length ? barrasCategorias(mes) : '';
 
     var cuentas = cu.cuentas.map(function (c) {
       return '<div class="fila"><span>' + esc(c.nombre) + (c.ahorro ? ' <span class="chip">ahorro</span>' : '') + '</span><b>' + fmt(c.saldo) + '</b></div>';
     }).join('');
 
-    return primerPaso +
+    return primerPaso + recordatorio +
       '<section class="tarjeta destacada' + (negativo ? ' negativo' : '') + '">' +
         '<div class="etiqueta">Podés gastar</div>' +
         '<div class="grande">' + fmt(dis.podesGastar) + '</div>' +
@@ -124,6 +136,9 @@
               ' más. Los ves en Movimientos, con el filtro Pendientes.</p>'
             : '')
         : '<p class="vacio">No tenés pagos pendientes. ✔</p>') +
+      (pe.pagos.some(function (m) { return m.fecha >= hoy; })
+        ? '<button class="secundario" type="button" data-accion="exportar-ics">Agregar vencimientos al calendario</button>'
+        : '') +
 
       '<h2>Este mes · ' + esc(A.nombreMes(Number(mesActual.slice(0, 4)), Number(mesActual.slice(5, 7)))) + '</h2>' +
       '<div class="segmento" role="group" aria-label="Ver el resumen de">' +

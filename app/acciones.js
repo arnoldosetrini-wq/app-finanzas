@@ -286,13 +286,60 @@
     A.descargar('finanzas-danado-' + copia.clave.slice(A.PREFIJO_DANADO.length) + '.json', copia.texto, 'application/json');
   }
 
+  // Anota que hoy se descargó un respaldo: el recordatorio de Inicio vuelve a contar desde cero.
+  function marcarRespaldo() {
+    S.prefs.ultimoRespaldo = L.hoyISO();
+    S.prefs.cambiosDesde = null;
+    A.guardarPrefs();
+  }
+
   function exportar(formato) {
     var hoy = L.hoyISO();
     if (formato === 'json') {
       A.descargar('finanzas-respaldo-' + hoy + '.json', L.exportarJSON(S.estado), 'application/json');
+      marcarRespaldo();
+      S.aviso = { tipo: 'ok', texto: 'Respaldo descargado. Guardalo fuera del celular, por ejemplo en OneDrive.' };
+      A.render();
     } else {
       A.descargar('movimientos-' + hoy + '.csv', L.exportarCSV(S.estado), 'text/csv;charset=utf-8');
     }
+  }
+
+  // Respaldo cifrado: la contraseña se pide dos veces. Cifrar tarda uno o dos segundos en el celular.
+  function descargarCifrado(f) {
+    var clave = f.elements.clave.value;
+    var errores = window.Cifrado.validarClave(clave, f.elements.repetida.value);
+    if (errores.length) return A.avisarError(errores.join(' '));
+    var boton = f.querySelector('button[type="submit"]');
+    if (boton) {
+      boton.disabled = true;
+      boton.textContent = 'Cifrando…';
+    }
+    window.Cifrado.cifrarTexto(L.exportarJSON(S.estado), clave).then(function (archivo) {
+      A.descargar('finanzas-respaldo-cifrado-' + L.hoyISO() + '.json', archivo, 'application/json');
+      marcarRespaldo();
+      S.aviso = { tipo: 'ok', texto: 'Respaldo cifrado descargado. Guardá la contraseña en un lugar seguro: sin ella no se puede abrir.' };
+      A.render();
+    }, function (e) {
+      A.avisarError('No se pudo cifrar: ' + e.message);
+    });
+  }
+
+  // Archivo .ics con los gastos pendientes de los próximos 60 días, para Google Calendar.
+  function exportarICS() {
+    var ics = L.exportarICS(S.estado, L.hoyISO(), 60);
+    var cantidad = (ics.match(/BEGIN:VEVENT/g) || []).length;
+    if (!cantidad) {
+      S.aviso = { tipo: 'ok', texto: 'No hay pagos pendientes en los próximos 60 días.' };
+      return A.render();
+    }
+    A.descargar('vencimientos-' + L.hoyISO() + '.ics', ics, 'text/calendar;charset=utf-8');
+    S.aviso = {
+      tipo: 'ok',
+      texto: 'Se descargó el calendario con ' + cantidad + (cantidad === 1 ? ' pago' : ' pagos') +
+        '. Abrilo desde la descarga y elegí Google Calendar (ver Ajustes, “Vencimientos al calendario”).'
+    };
+    A.render();
   }
 
   function reiniciar() {
@@ -305,26 +352,62 @@
     A.render();
   }
 
-  // Lee un archivo de respaldo elegido en Ajustes. Pide confirmación antes de reemplazar los datos.
+  // Reemplaza los datos por los de un respaldo ya leído (y descifrado, si estaba cifrado).
+  // Valida todo antes, pide confirmación y descarga un respaldo de lo que había.
+  function aplicarImportacion(texto) {
+    try {
+      var nuevo = L.importarJSON(texto);
+      if (!confirm('Esto reemplaza los datos actuales por los del respaldo. ¿Continuar?')) {
+        A.render();
+        return;
+      }
+      descargarRespaldoPrevio('finanzas-antes-de-importar-');
+      S.estado = nuevo;
+      S.deshacer = null;
+      S.importacionCifrada = null;
+      if (A.guardar()) S.aviso = { tipo: 'ok', texto: 'Respaldo importado.' };
+    } catch (e) {
+      S.aviso = { tipo: 'error', texto: 'No se pudo importar: ' + e.message };
+    }
+    A.render();
+  }
+
+  // Lee un archivo de respaldo elegido en Ajustes. Si está cifrado, primero pide la contraseña.
   function importarArchivo(input) {
+    var archivo = input.files[0];
     var lector = new FileReader();
     lector.onload = function () {
-      try {
-        var nuevo = L.importarJSON(String(lector.result));
-        if (!confirm('Esto reemplaza los datos actuales por los del respaldo. ¿Continuar?')) {
-          input.value = '';
-          return;
-        }
-        descargarRespaldoPrevio('finanzas-antes-de-importar-');
-        S.estado = nuevo;
-        S.deshacer = null;
-        if (A.guardar()) S.aviso = { tipo: 'ok', texto: 'Respaldo importado.' };
-      } catch (e) {
-        S.aviso = { tipo: 'error', texto: 'No se pudo importar: ' + e.message };
+      var texto = String(lector.result);
+      input.value = '';
+      if (window.Cifrado.esRespaldoCifrado(texto)) {
+        S.importacionCifrada = { nombre: archivo.name, texto: texto };
+        A.render();
+        var campo = document.querySelector('[data-form="abrir-cifrado"] [name="clave"]');
+        if (campo) campo.focus();
+        return;
       }
-      A.render();
+      aplicarImportacion(texto);
     };
-    lector.readAsText(input.files[0]);
+    lector.readAsText(archivo);
+  }
+
+  function abrirCifrado(f) {
+    var pendiente = S.importacionCifrada;
+    if (!pendiente) return;
+    var boton = f.querySelector('button[type="submit"]');
+    if (boton) {
+      boton.disabled = true;
+      boton.textContent = 'Abriendo…';
+    }
+    window.Cifrado.descifrarTexto(pendiente.texto, f.elements.clave.value).then(aplicarImportacion, function (e) {
+      // Se deja el archivo a la espera, para probar otra contraseña.
+      A.avisarError(e.message);
+    });
+  }
+
+  function cancelarImportacion() {
+    S.importacionCifrada = null;
+    A.render();
   }
 
   A.guardarMovimiento = guardarMovimiento;
@@ -349,4 +432,8 @@
   A.exportar = exportar;
   A.reiniciar = reiniciar;
   A.importarArchivo = importarArchivo;
+  A.abrirCifrado = abrirCifrado;
+  A.cancelarImportacion = cancelarImportacion;
+  A.descargarCifrado = descargarCifrado;
+  A.exportarICS = exportarICS;
 })();

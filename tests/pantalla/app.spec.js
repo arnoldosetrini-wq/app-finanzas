@@ -184,3 +184,77 @@ test('11. sin elegir cuenta ni categoría: la app avisa y no guarda', async ({ p
   const movs = await datosGuardados(page);
   expect(movs.movimientos).toHaveLength(0);
 });
+
+test('12. respaldo cifrado: con la contraseña mal no se importa; con la buena, los datos quedan iguales', async ({ page }) => {
+  await page.goto('/');
+  await cargarGasto(page, '70000');
+  const antes = await datosGuardados(page);
+
+  await irA(page, 'ajustes');
+  const form = page.locator('form[data-form="respaldo-cifrado"]');
+  await form.locator('[name="clave"]').fill('clave-segura-1');
+  await form.locator('[name="repetida"]').fill('clave-segura-2');
+  await form.locator('button[type="submit"]').click();
+  await expect(page.locator('.aviso.error')).toContainText('no coinciden');
+
+  await form.locator('[name="clave"]').fill('clave-segura-1');
+  await form.locator('[name="repetida"]').fill('clave-segura-1');
+  const [descarga] = await Promise.all([page.waitForEvent('download'), form.locator('button[type="submit"]').click()]);
+  expect(descarga.suggestedFilename()).toMatch(/^finanzas-respaldo-cifrado-\d{4}-\d{2}-\d{2}\.json$/);
+  const ruta = await descarga.path();
+  const contenido = require('fs').readFileSync(ruta, 'utf8');
+  expect(contenido).toContain('"formato": "finanzas-cifrado"');
+  expect(contenido).not.toContain('Supermercado');
+
+  await page.locator('[data-accion="reiniciar"]').click();
+  await expect(page.locator('.aviso')).toContainText('Datos borrados');
+
+  await irA(page, 'ajustes');
+  await page.locator('#archivo').setInputFiles(ruta);
+  const abrir = page.locator('form[data-form="abrir-cifrado"]');
+  await expect(abrir).toContainText('está cifrado');
+  await abrir.locator('[name="clave"]').fill('otra-clave-123');
+  await abrir.locator('button[type="submit"]').click();
+  await expect(page.locator('.aviso.error')).toContainText('contraseña no es correcta');
+  expect((await datosGuardados(page)).movimientos).toHaveLength(0);
+
+  await abrir.locator('[name="clave"]').fill('clave-segura-1');
+  await abrir.locator('button[type="submit"]').click();
+  await expect(page.locator('.aviso')).toContainText('Respaldo importado');
+  await expect(page.locator('form[data-form="abrir-cifrado"]')).toHaveCount(0);
+  const despues = await datosGuardados(page);
+  expect(despues.movimientos).toEqual(antes.movimientos);
+  expect(despues.cuentas).toEqual(antes.cuentas);
+});
+
+test('13. recordatorio: con cambios y más de 7 días sin respaldo aparece, y al descargar se va', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 17, 12, 0));
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('finanzas-personal-prefs',
+    JSON.stringify({ ultimoRespaldo: '2026-12-01', cambiosDesde: '2026-12-05' })));
+  await page.reload();
+  const tarjeta = page.locator('.recordatorio');
+  await expect(tarjeta).toContainText('Hace 16 días que no hacés un respaldo');
+  const [descarga] = await Promise.all([page.waitForEvent('download'), tarjeta.locator('[data-accion="exportar-json"]').click()]);
+  expect(descarga.suggestedFilename()).toBe('finanzas-respaldo-2026-12-17.json');
+  await expect(page.locator('.recordatorio')).toHaveCount(0);
+  // Un cambio nuevo no lo vuelve a mostrar hasta que pasen 7 días.
+  await cargarGasto(page, '1000');
+  await irA(page, 'inicio');
+  await expect(page.locator('.recordatorio')).toHaveCount(0);
+});
+
+test('14. vencimientos al calendario: el .ics trae el pago pendiente', async ({ page }) => {
+  await page.goto('/');
+  await irA(page, 'inicio');
+  await expect(page.locator('[data-accion="exportar-ics"]')).toHaveCount(0);
+  await cargarGasto(page, '45000', { pendiente: true });
+  await irA(page, 'inicio');
+  const [descarga] = await Promise.all([page.waitForEvent('download'), page.locator('[data-accion="exportar-ics"]').click()]);
+  expect(descarga.suggestedFilename()).toMatch(/^vencimientos-.*\.ics$/);
+  const ics = require('fs').readFileSync(await descarga.path(), 'utf8');
+  expect(ics).toContain('BEGIN:VEVENT');
+  expect(ics).toContain('SUMMARY:Pagar: Supermercado ₲ 45.000');
+  expect(ics).toContain('TRIGGER:-PT15H');
+  await expect(page.locator('.aviso')).toContainText('con 1 pago');
+});

@@ -568,3 +568,64 @@ test('importarJSON acepta un respaldo versión 1 sin notas ni presupuestos y lo 
   assert.deepEqual(d.notas, []);
   assert.equal(d.categorias[0].presupuesto, 0);
 });
+
+// ---------- Etapa 4: calendario .ics y recordatorio de respaldo ----------
+
+test('exportarICS: un evento por gasto pendiente de los próximos 60 días, con aviso el día anterior a las 9', () => {
+  const e = estadoDePrueba();
+  const banco = e.cuentas[0].id;
+  const alquiler = agregar(e, { tipo: 'gasto', fecha: '2026-12-20', monto: '1.500.000', estado: 'pendiente',
+    cuentaId: banco, categoriaId: cat(e, 'Alquiler').id, nota: 'Depto; piso 2, con expensas' });
+  agregar(e, { tipo: 'gasto', fecha: '2026-12-10', monto: 1000, estado: 'pendiente', cuentaId: banco, categoriaId: cat(e, 'Internet').id }); // vencido
+  agregar(e, { tipo: 'gasto', fecha: '2027-03-01', monto: 1000, estado: 'pendiente', cuentaId: banco, categoriaId: cat(e, 'Internet').id }); // más de 60 días
+  agregar(e, { tipo: 'gasto', fecha: '2026-12-21', monto: 1000, estado: 'realizado', cuentaId: banco, categoriaId: cat(e, 'Internet').id });
+  agregar(e, { tipo: 'ingreso', fecha: '2026-12-22', monto: 1000, estado: 'pendiente', cuentaId: banco, categoriaId: cat(e, 'Salario').id });
+
+  const ics = L.exportarICS(e, '2026-12-17', 60);
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'));
+  assert.ok(ics.endsWith('END:VCALENDAR\r\n'));
+  assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 1);
+  assert.ok(ics.includes('UID:' + alquiler.id + '@finanzas\r\n'));
+  assert.ok(ics.includes('DTSTART;VALUE=DATE:20261220\r\n'));
+  assert.ok(ics.includes('DTEND;VALUE=DATE:20261221\r\n'));
+  assert.ok(ics.includes('SUMMARY:Pagar: Alquiler ₲ 1.500.000\r\n'));
+  assert.ok(ics.includes('TRIGGER:-PT15H\r\n'));
+  // ; y , se escapan dentro del texto
+  assert.ok(ics.replace(/\r\n /g, '').includes('DESCRIPTION:Cuenta: Banco Continental. Depto\\; piso 2\\, con expensas'));
+});
+
+test('exportarICS: el UID no cambia al exportar de nuevo, y sin pendientes queda un calendario vacío válido', () => {
+  const e = estadoDePrueba();
+  const m = agregar(e, { tipo: 'gasto', fecha: '2026-12-20', monto: 5000, estado: 'pendiente', cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Internet').id });
+  const uid = (t) => t.match(/UID:(.+)\r\n/)[1];
+  assert.equal(uid(L.exportarICS(e, '2026-12-17')), uid(L.exportarICS(e, '2026-12-18')));
+  assert.equal(uid(L.exportarICS(e, '2026-12-17')), m.id + '@finanzas');
+  const vacio = L.exportarICS(estadoDePrueba(), '2026-12-17');
+  assert.ok(!vacio.includes('BEGIN:VEVENT'));
+  assert.ok(vacio.includes('BEGIN:VCALENDAR') && vacio.includes('END:VCALENDAR'));
+});
+
+test('exportarICS: ninguna línea pasa de 75 bytes, aunque la nota sea larga y con tildes', () => {
+  const e = estadoDePrueba();
+  agregar(e, { tipo: 'gasto', fecha: '2026-12-20', monto: 5000, estado: 'pendiente', cuentaId: e.cuentas[0].id,
+    categoriaId: cat(e, 'Didáctica Universitaria').id, nota: 'Cuota de diciembre, matrícula y materiales — año académico ñandutí '.repeat(3) });
+  const ics = L.exportarICS(e, '2026-12-17');
+  ics.split('\r\n').forEach((linea) => assert.ok(Buffer.byteLength(linea, 'utf8') <= 75, 'línea larga: ' + linea));
+  const desdoblado = ics.replace(/\r\n /g, '');
+  assert.ok(desdoblado.includes('año académico ñandutí'));
+});
+
+test('recordatorioRespaldo: aparece con cambios y más de 7 días desde el último respaldo', () => {
+  assert.equal(L.recordatorioRespaldo('2026-12-01', null, '2026-12-17'), null); // sin cambios nuevos
+  assert.equal(L.recordatorioRespaldo('2026-12-10', '2026-12-12', '2026-12-17'), null); // 7 días: todavía no
+  assert.deepEqual(L.recordatorioRespaldo('2026-12-10', '2026-12-12', '2026-12-18'), { dias: 8, nunca: false });
+  // Sin ningún respaldo, se cuenta desde el primer cambio.
+  assert.equal(L.recordatorioRespaldo(null, '2026-12-15', '2026-12-17'), null);
+  assert.deepEqual(L.recordatorioRespaldo(null, '2026-12-01', '2026-12-17'), { dias: 16, nunca: true });
+});
+
+test('diasEntre cuenta días de calendario, también entre años', () => {
+  assert.equal(L.diasEntre('2026-12-17', '2026-12-17'), 0);
+  assert.equal(L.diasEntre('2026-12-31', '2027-01-01'), 1);
+  assert.equal(L.diasEntre('2027-03-01', '2027-02-27'), -2);
+});

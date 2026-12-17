@@ -32,10 +32,10 @@ Abrí `index.html` con el navegador. El modo sin conexión solo funciona cuando 
 Requiere Node 18 o superior. Desde la carpeta del proyecto:
 
 ```
-node --test tests/logica.test.js
+node --test tests/logica.test.js tests/cifrado.test.js
 ```
 
-(También se puede con `npm test`.)
+(También se puede con `npm test`.) Las pruebas de cifrado tardan unos segundos.
 
 ### Pruebas de pantalla (Windows 11)
 
@@ -85,10 +85,11 @@ No hay datos en ese servidor: solo se publica el código. Cada persona que abra 
 | `app/acciones.js` | Guardar, marcar, borrar (con Deshacer), feriados, respaldos e importación |
 | `app/eventos.js` | Botones y formularios (cada `data-accion` tiene su función) |
 | `app/main.js` | Arranque: carga los datos y dibuja la primera pantalla |
+| `cifrado.js` | Respaldo cifrado con contraseña (WebCrypto, sin librerías) |
 | `tipos.js` | Descripción de los datos (para el editor, no se carga en la página) |
 | `sw.js` | Modo sin conexión |
 | `manifest.webmanifest` | Datos para instalar la app (nombre, íconos, colores) |
-| `tests/logica.test.js` | Pruebas de la lógica |
+| `tests/logica.test.js`, `tests/cifrado.test.js` | Pruebas de la lógica y del cifrado |
 | `tests/pantalla/` | Pruebas de pantalla (Playwright) y el servidor local para correrlas |
 | `package.json`, `playwright.config.js` | Solo para las pruebas: la app en sí no usa npm |
 | `.github/workflows/pruebas.yml` | Corre las pruebas en GitHub en cada envío |

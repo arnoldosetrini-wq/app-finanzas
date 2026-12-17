@@ -1,11 +1,12 @@
 // Modo sin conexión. Si cambiás algún archivo, subí el número de versión
 // para que los celulares descarguen la copia nueva.
-const VERSION = 'finanzas-v7';
+const VERSION = 'finanzas-v8';
 const ARCHIVOS = [
   './',
   './index.html',
   './styles.css',
   './logica.js',
+  './cifrado.js',
   './app/estado.js',
   './app/util.js',
   './app/render.js',

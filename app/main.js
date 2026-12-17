@@ -11,6 +11,15 @@
 
   A.render();
 
+  // Se pide al navegador que no borre los datos de la app cuando le falte espacio.
+  // El resultado se muestra en Ajustes, en la sección Respaldo.
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persisted()
+      .then(function (ya) { return ya || navigator.storage.persist(); })
+      .then(function (ok) { S.persistente = !!ok; })
+      .catch(function () { S.persistente = null; });
+  }
+
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
     navigator.serviceWorker.register('sw.js').catch(function (e) {
       console.warn('Sin modo sin conexión:', e);

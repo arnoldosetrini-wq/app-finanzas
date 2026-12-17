@@ -35,6 +35,8 @@
     anioFeriados: Number(hoyInicial.slice(0, 4)),
     ultimoGuardado: null,    // texto del último estado que sí se grabó
     copiaDanadaFallo: false, // true si lo guardado está dañado y no se pudo copiar
+    importacionCifrada: null, // { nombre, texto } de un respaldo cifrado que espera la contraseña
+    persistente: null,       // true/false según el navegador proteja los datos; null si no se sabe
     bloqueo: null            // texto si lo guardado es de una versión más nueva: no se muestra ni se guarda nada
   };
 
@@ -51,6 +53,10 @@
     if (!p || typeof p !== 'object') p = {};
     p.ultimaCuenta = p.ultimaCuenta && typeof p.ultimaCuenta === 'object' ? p.ultimaCuenta : {};
     p.ocultarMontos = p.ocultarMontos === true;
+    // Recordatorio de respaldo: fecha del último respaldo descargado y del primer cambio posterior.
+    var fecha = /^\d{4}-\d{2}-\d{2}$/;
+    p.ultimoRespaldo = fecha.test(p.ultimoRespaldo) ? p.ultimoRespaldo : null;
+    p.cambiosDesde = fecha.test(p.cambiosDesde) ? p.cambiosDesde : null;
     return p;
   }
 
@@ -160,6 +166,11 @@
     try {
       localStorage.setItem(CLAVE, texto);
       S.ultimoGuardado = texto;
+      // Hubo un cambio después del último respaldo: se anota el día del primero.
+      if (S.prefs && !S.prefs.cambiosDesde) {
+        S.prefs.cambiosDesde = L.hoyISO();
+        guardarPrefs();
+      }
       return true;
     } catch (e) {
       if (S.ultimoGuardado !== null) S.estado = JSON.parse(S.ultimoGuardado);

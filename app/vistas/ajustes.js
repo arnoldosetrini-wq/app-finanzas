@@ -108,17 +108,70 @@
       vistaFeriados() +
 
       '<h2>Respaldo</h2>' +
+      formularioAbrirCifrado() +
       '<section class="tarjeta">' +
         '<p class="ayuda">Los datos se guardan en este dispositivo. Hacé un respaldo cada semana y guardalo en OneDrive.</p>' +
+        '<p class="ayuda">' + (S.prefs.ultimoRespaldo
+          ? 'Último respaldo en este dispositivo: ' + esc(A.fechaLarga(S.prefs.ultimoRespaldo)) + '.'
+          : 'Todavía no descargaste ningún respaldo en este dispositivo.') + '</p>' +
+        textoPersistente() +
         (copia ? '<p class="ayuda">Hay una copia de datos que no se pudieron leer.</p>' +
           '<button class="secundario" data-accion="descargar-danada">Descargar copia dañada</button>' : '') +
         '<button class="secundario" data-accion="exportar-json">Descargar respaldo (.json)</button>' +
         '<button class="secundario" data-accion="exportar-csv">Exportar movimientos a Excel (.csv)</button>' +
-        '<label class="secundario boton-archivo">Importar respaldo' +
+        '<label class="secundario boton-archivo">Importar respaldo (común o cifrado)' +
           '<input type="file" id="archivo" accept=".json,application/json">' +
         '</label>' +
+      '</section>' +
+
+      '<h2>Respaldo cifrado</h2>' +
+      '<form class="formulario" data-form="respaldo-cifrado" autocomplete="off">' +
+        '<p class="ayuda">El respaldo queda protegido con una contraseña: sin ella nadie puede leerlo. ' +
+          '<b>Si olvidás la contraseña, el respaldo no se puede abrir de ninguna forma.</b> ' +
+          'Mínimo ' + window.Cifrado.CLAVE_MINIMA + ' caracteres.</p>' +
+        '<label class="campo">Contraseña<input type="password" name="clave" autocomplete="new-password"></label>' +
+        '<label class="campo">Repetí la contraseña<input type="password" name="repetida" autocomplete="new-password"></label>' +
+        '<button class="principal" type="submit">Descargar respaldo cifrado</button>' +
+      '</form>' +
+
+      '<h2>Vencimientos al calendario</h2>' +
+      '<section class="tarjeta">' +
+        '<p class="ayuda">En Inicio, “Agregar vencimientos al calendario” descarga un archivo .ics con los pagos pendientes de los próximos 60 días, con aviso el día anterior a las 9:00.</p>' +
+        '<p class="ayuda"><b>En Android:</b> tocá la notificación de la descarga (o abrí la app Archivos › Descargas) y tocá el archivo <i>vencimientos-….ics</i>. ' +
+          'Si te ofrece <b>Google Calendar</b> (o el calendario de tu celular), elegilo, revisá la cuenta y confirmá.</p>' +
+        '<p class="ayuda"><b>Si el celular no lo abre:</b> en el navegador entrá a calendar.google.com (en la computadora, o en el celular con “Versión para computadoras”), ' +
+          'Configuración › Importar y exportar › Seleccionar archivo › Importar. Los eventos llegan solos a la app del celular.</p>' +
+        '<p class="ayuda">Cada pago tiene un identificador fijo: si volvés a importar el archivo, no se duplica.</p>' +
+        '<p class="ayuda">Ojo: al importarlo en Google Calendar, los montos quedan guardados en tu cuenta de Google.</p>' +
+      '</section>' +
+
+      '<h2>Borrar</h2>' +
+      '<section class="tarjeta">' +
         '<button class="peligro-total" data-accion="reiniciar">Borrar todos los datos</button>' +
       '</section>';
+  }
+
+  // Si se eligió un respaldo cifrado para importar, se pide la contraseña.
+  function formularioAbrirCifrado() {
+    var p = S.importacionCifrada;
+    if (!p) return '';
+    return '<form class="formulario tarjeta alerta" data-form="abrir-cifrado" autocomplete="off">' +
+      '<p><b>El respaldo «' + esc(p.nombre) + '» está cifrado.</b> Escribí su contraseña para importarlo.</p>' +
+      '<label class="campo">Contraseña del respaldo<input type="password" name="clave" autocomplete="current-password"></label>' +
+      '<button class="principal" type="submit">Abrir e importar</button>' +
+      '<button class="secundario" type="button" data-accion="cancelar-importacion">Cancelar</button>' +
+    '</form>';
+  }
+
+  function textoPersistente() {
+    if (S.persistente === true) {
+      return '<p class="ayuda">El navegador protege estos datos: no los borra aunque le falte espacio.</p>';
+    }
+    if (S.persistente === false) {
+      return '<p class="ayuda">El navegador no aseguró que vaya a conservar estos datos si le falta espacio. ' +
+        'Instalar la app en la pantalla de inicio suele ayudar. Igual, hacé respaldos seguido.</p>';
+    }
+    return '';
   }
 
   A.vistaAjustes = vistaAjustes;

@@ -17,6 +17,8 @@
     'cancelar-edicion': function () { A.cancelarEdicion(); },
     'exportar-json': function () { A.exportar('json'); },
     'exportar-csv': function () { A.exportar('csv'); },
+    'exportar-ics': function () { A.exportarICS(); },
+    'cancelar-importacion': function () { A.cancelarImportacion(); },
     'reiniciar': function () { A.reiniciar(); },
     'descargar-danada': function () { A.descargarCopiaDanada(); },
     'cal-prev': function () { A.moverMes(-1); A.render(); },
@@ -98,6 +100,8 @@
     else if (tipo === 'nota') A.guardarNota(f);
     else if (tipo === 'feriado-mover') A.moverFeriadoForm(f);
     else if (tipo === 'feriado-agregar') A.agregarFeriadoForm(f);
+    else if (tipo === 'respaldo-cifrado') A.descargarCifrado(f);
+    else if (tipo === 'abrir-cifrado') A.abrirCifrado(f);
   });
 
   // Buscador de movimientos: solo cambia la lista, así el campo no pierde el foco.

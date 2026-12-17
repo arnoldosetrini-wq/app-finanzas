@@ -426,6 +426,106 @@
     return JSON.stringify(estado, null, 2);
   }
 
+  // Días entre dos fechas AAAA-MM-DD (hasta − desde), sin que influya el cambio de horario.
+  function diasEntre(desde, hasta) {
+    var a = desde.split('-').map(Number);
+    var b = hasta.split('-').map(Number);
+    return Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000);
+  }
+
+  // ---------- Recordatorio de respaldo ----------
+
+  // Decide si Inicio muestra "Hace X días que no hacés un respaldo".
+  // 'ultimoRespaldo': fecha del último respaldo descargado (o null si nunca).
+  // 'cambiosDesde': fecha del primer cambio de datos después de ese respaldo (o null si no hubo cambios).
+  // Aparece si hubo cambios y pasaron más de 'dias' (7) días desde el respaldo; si nunca hubo
+  // respaldo, se cuenta desde el primer cambio. Devuelve null o { dias, nunca }.
+  function recordatorioRespaldo(ultimoRespaldo, cambiosDesde, hoy, dias) {
+    var limite = dias || 7;
+    if (!esFechaISO(cambiosDesde)) return null;
+    var nunca = !esFechaISO(ultimoRespaldo);
+    var transcurridos = diasEntre(nunca ? cambiosDesde : ultimoRespaldo, hoy);
+    return transcurridos > limite ? { dias: transcurridos, nunca: nunca } : null;
+  }
+
+  // ---------- Calendario del celular (.ics) ----------
+
+  // Texto de un campo iCalendar: se escapan \ ; , y los saltos de línea.
+  function icsTexto(s) {
+    return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  }
+
+  // Las líneas de un .ics no pueden pasar de 75 bytes: se cortan y siguen con un espacio adelante.
+  function icsDoblar(linea) {
+    var partes = [];
+    var actual = '';
+    var bytes = 0;
+    Array.from(linea).forEach(function (ch) {
+      var cp = ch.codePointAt(0) || 0;
+      var n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4; // bytes del carácter en UTF-8
+      var max = partes.length ? 74 : 75; // las líneas de continuación ya llevan un espacio
+      if (bytes + n > max) {
+        partes.push(actual);
+        actual = '';
+        bytes = 0;
+      }
+      actual += ch;
+      bytes += n;
+    });
+    partes.push(actual);
+    return partes.join('\r\n ');
+  }
+
+  // Archivo .ics con cada gasto pendiente de hoy a 'dias' días (60 por defecto): un evento de día
+  // completo "Pagar: <categoría> ₲ <monto>" con aviso el día anterior a las 9:00.
+  // El UID es el id del movimiento, así al importar de nuevo el calendario lo actualiza.
+  function exportarICS(estado, hoy, dias) {
+    var limite = sumarDias(hoy, dias || 60);
+    var cuentas = indexar(estado.cuentas);
+    var categorias = indexar(estado.categorias);
+    var compacta = function (iso) { return iso.replace(/-/g, ''); };
+    var lineas = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Control financiero//Vencimientos//ES',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'X-WR-CALNAME:Vencimientos'
+    ];
+    estado.movimientos
+      .filter(function (m) {
+        return m.estado === 'pendiente' && m.tipo === 'gasto' && m.fecha >= hoy && m.fecha <= limite;
+      })
+      .sort(porFecha)
+      .forEach(function (m) {
+        var cat = categorias[m.categoriaId];
+        var cuenta = cuentas[m.cuentaId];
+        var titulo = 'Pagar: ' + (cat ? cat.nombre : 'Sin categoría') + ' ' + formatearMonto(m.monto);
+        var detalle = (cuenta ? 'Cuenta: ' + cuenta.nombre : '') + (m.nota ? (cuenta ? '. ' : '') + m.nota : '');
+        lineas.push(
+          'BEGIN:VEVENT',
+          'UID:' + m.id + '@finanzas',
+          'DTSTAMP:' + compacta(hoy) + 'T000000Z',
+          'DTSTART;VALUE=DATE:' + compacta(m.fecha),
+          'DTEND;VALUE=DATE:' + compacta(sumarDias(m.fecha, 1)),
+          'SUMMARY:' + icsTexto(titulo)
+        );
+        if (detalle) lineas.push('DESCRIPTION:' + icsTexto(detalle));
+        lineas.push(
+          'TRANSP:TRANSPARENT',
+          'BEGIN:VALARM',
+          'ACTION:DISPLAY',
+          'DESCRIPTION:' + icsTexto(titulo),
+          // El evento empieza a las 0:00 del día del pago: 15 horas antes es el día anterior a las 9:00.
+          'TRIGGER:-PT15H',
+          'END:VALARM',
+          'END:VEVENT'
+        );
+      });
+    lineas.push('END:VCALENDAR');
+    return lineas.map(icsDoblar).join('\r\n') + '\r\n';
+  }
+
   // Presupuesto mensual por categoría de gasto (solo las que tienen presupuesto cargado).
   // 'alerta' desde el 80 % (como en el Excel), 'excedido' desde el 100 %.
   function estadoPresupuestos(estado, mes, umbralAlerta) {
@@ -763,6 +863,9 @@
     categoriaEnUso: categoriaEnUso,
     exportarCSV: exportarCSV,
     exportarJSON: exportarJSON,
+    exportarICS: exportarICS,
+    recordatorioRespaldo: recordatorioRespaldo,
+    diasEntre: diasEntre,
     importarJSON: importarJSON,
     migrar: migrar,
     resumenDisponible: resumenDisponible,
