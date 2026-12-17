@@ -27,11 +27,33 @@ La sincronización entre dispositivos con una base de datos en la nube es la sig
 
 Abrí `index.html` con el navegador. El modo sin conexión solo funciona cuando la app está publicada en internet (ver abajo).
 
-Pruebas de la lógica (requiere Node 18 o superior):
+### Pruebas de la lógica
+
+Requiere Node 18 o superior. Desde la carpeta del proyecto:
 
 ```
 node --test tests/logica.test.js
 ```
+
+(También se puede con `npm test`.)
+
+### Pruebas de pantalla (Windows 11)
+
+Simulan un celular de 390 px: cargan, marcan, editan, borran, exportan e importan movimientos, y comprueban el modo sin conexión. Usan Microsoft Edge, que ya viene instalado en Windows 11.
+
+1. Instalar Node.js desde nodejs.org (versión LTS), si no está instalado.
+2. Abrir PowerShell en la carpeta del proyecto y ejecutar una sola vez:
+   ```
+   npm install
+   ```
+3. Correr las pruebas:
+   ```
+   npm run test:pantalla
+   ```
+
+Las pruebas levantan solas un servidor local en `http://localhost:8080` y lo cierran al terminar. Si el puerto está ocupado, cerrá el programa que lo usa. Si una prueba falla, el registro queda en la carpeta `test-results`.
+
+En GitHub, cada vez que se sube un cambio, la pestaña **Actions** corre las dos baterías de pruebas. Si alguna falla, aparece una X roja.
 
 ## Publicar (para usarla desde el celular)
 
@@ -56,10 +78,20 @@ No hay datos en ese servidor: solo se publica el código. Cada persona que abra 
 | `index.html` | Estructura de la pantalla |
 | `styles.css` | Diseño (se adapta al modo oscuro del celular) |
 | `logica.js` | Cuentas, saldos, validaciones, respaldos y exportaciones (sin pantalla) |
-| `app.js` | Pantallas y acciones |
+| `app/estado.js` | Datos y preferencias compartidos, guardado y arranque de la sesión |
+| `app/util.js` | Formato de montos y fechas, búsqueda en listas |
+| `app/render.js` | Dibuja la pantalla actual y los avisos |
+| `app/vistas/*.js` | Una pantalla por archivo: inicio, movimientos, calendario, cargar, cuentas, ajustes |
+| `app/acciones.js` | Guardar, marcar, borrar (con Deshacer), feriados, respaldos e importación |
+| `app/eventos.js` | Botones y formularios (cada `data-accion` tiene su función) |
+| `app/main.js` | Arranque: carga los datos y dibuja la primera pantalla |
+| `tipos.js` | Descripción de los datos (para el editor, no se carga en la página) |
 | `sw.js` | Modo sin conexión |
 | `manifest.webmanifest` | Datos para instalar la app (nombre, íconos, colores) |
 | `tests/logica.test.js` | Pruebas de la lógica |
+| `tests/pantalla/` | Pruebas de pantalla (Playwright) y el servidor local para correrlas |
+| `package.json`, `playwright.config.js` | Solo para las pruebas: la app en sí no usa npm |
+| `.github/workflows/pruebas.yml` | Corre las pruebas en GitHub en cada envío |
 
 Si cambiás algún archivo de la app, subí el número de `VERSION` en `sw.js` para que los celulares descarguen la versión nueva.
 

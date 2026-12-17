@@ -1,12 +1,23 @@
 // Modo sin conexión. Si cambiás algún archivo, subí el número de versión
 // para que los celulares descarguen la copia nueva.
-const VERSION = 'finanzas-v5';
+const VERSION = 'finanzas-v6';
 const ARCHIVOS = [
   './',
   './index.html',
   './styles.css',
   './logica.js',
-  './app.js',
+  './app/estado.js',
+  './app/util.js',
+  './app/render.js',
+  './app/vistas/inicio.js',
+  './app/vistas/movimientos.js',
+  './app/vistas/calendario.js',
+  './app/vistas/cargar.js',
+  './app/vistas/cuentas.js',
+  './app/vistas/ajustes.js',
+  './app/acciones.js',
+  './app/eventos.js',
+  './app/main.js',
   './manifest.webmanifest',
   './icon.svg',
   './icon-192.png',

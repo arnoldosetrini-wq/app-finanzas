@@ -52,6 +52,9 @@ Reemplaza y amplía un Excel de control financiero que ya existía. El objetivo 
 | Guardar = armar el texto, grabar, y si falla volver al último estado grabado | Un fallo de almacenamiento no deja la pantalla con datos que no se guardaron | Cada cambio en memoria se deshace solo si la grabación falla |
 | Preferencias de pantalla (ocultar montos, última cuenta por tipo) en una clave aparte | No cambian los datos ni entran en los respaldos | Si se borra el almacenamiento del navegador, se pierden, pero no los datos |
 | Borrar sin confirmación, con botón Deshacer de 6 segundos | Un toque para borrar y una salida si fue sin querer | El deshacer no sobrevive a recargar la app. Importar y borrar todo sí siguen pidiendo confirmación |
+| Pantalla en varios archivos con `window.App`, sin módulos ES | Se sigue abriendo con doble clic en `index.html`, sin servidor | Cada archivo se carga con su `<script>` en el orden de `index.html`, y el de la lista de `sw.js` |
+| Dependencias de prueba (Playwright) solo en `devDependencies` | La app sigue sin npm; las pruebas de pantalla sí lo necesitan | `npm install` solo hace falta para correr las pruebas |
+| Formatos de datos con `migrar()` paso a paso | Un respaldo viejo entra en la versión actual sin perder datos | Cada cambio de formato agrega un paso y sube `VERSION_DATOS` |
 
 ## 5. Estructura de archivos
 
@@ -60,7 +63,14 @@ app-finanzas/
 ├── index.html            Estructura de la página, barra inferior (5 pestañas) y botón 👁
 ├── styles.css            Estilos, con modo oscuro automático (prefers-color-scheme)
 ├── logica.js             Reglas de negocio, sin DOM. Exporta window.Logica (o module.exports en Node)
-├── app.js                Pantallas, eventos y acciones. Usa window.Logica
+├── app/                  Pantallas y acciones. Scripts clásicos que comparten window.App
+│   ├── estado.js         Datos, preferencias, guardado y borrador del formulario
+│   ├── util.js           Formato de montos y fechas, búsqueda
+│   ├── render.js         Dibuja la pantalla actual y los avisos
+│   ├── vistas/           Una pantalla por archivo: inicio, movimientos, calendario, cargar, cuentas, ajustes
+│   ├── acciones.js       Guardar, marcar, borrar con Deshacer, feriados, respaldos e importación
+│   ├── eventos.js        Listeners y el objeto ACCIONES (cada data-accion → su función)
+│   └── main.js           Arranque
 ├── sw.js                 Service worker: caché de la app, red primero, respaldo sin conexión
 ├── manifest.webmanifest  Nombre, colores, íconos e instalación
 ├── icon.svg              Ícono vectorial
@@ -69,15 +79,21 @@ app-finanzas/
 ├── apple-touch-icon.png  Ícono iPhone (180 px)
 ├── README.md             Instrucciones de uso, publicación e instalación
 ├── DOCUMENTACION.md      Este documento
+├── tipos.js              Tipos de datos en JSDoc (para // @ts-check de logica.js)
+├── package.json          Solo para las pruebas de pantalla (la app no usa npm)
+├── playwright.config.js  Configuración de las pruebas de pantalla
+├── .github/workflows/pruebas.yml   Corre las dos pruebas en GitHub en cada envío
 └── tests/
-    └── logica.test.js    44 pruebas de la lógica (node:test)
+    ├── logica.test.js    47 pruebas de la lógica (node:test)
+    └── pantalla/         9 pruebas de pantalla (Playwright) y servidor local para correrlas
 ```
 
 Constantes importantes:
 - Clave de `localStorage` de los datos: `finanzas-personal-v1`.
 - Preferencias de pantalla: `finanzas-personal-prefs`, con `{ ultimaCuenta: { gasto, ingreso, transferencia }, ocultarMontos }`. No forma parte de los datos ni de los respaldos.
 - Copia de datos que no se pudieron leer: `finanzas-personal-v1-danado-AAAA-MM-DD` (si ya existe una de ese día, se agrega `-2`, `-3`…). Nunca se borra sola.
-- Versión de caché del service worker: `finanzas-v5`. Hay que subirla cada vez que cambie un archivo de la app, para que los celulares descarguen la versión nueva.
+- Versión de los datos: `VERSION_DATOS` en `logica.js` (hoy 1). Un cambio de formato sube este número y agrega un paso en `migrar()`.
+- Versión de caché del service worker: `finanzas-v6`. Hay que subirla cada vez que cambie un archivo de la app, para que los celulares descarguen la versión nueva.
 
 ## 6. Modelo de datos
 
@@ -211,6 +227,7 @@ Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba 
 |---|---|
 | `nuevoEstado()` | Estado inicial con cuentas y categorías de ejemplo, sin saldos ni movimientos |
 | `completarEstado(datos)` | Completa campos que faltan en datos anteriores (presupuesto, notas, feriados ajustados). No valida |
+| `migrar(datos)` | Lleva un estado o respaldo a la versión actual, paso a paso. Rechaza datos de una versión más nueva |
 | `crearMovimiento(datos)` | Normaliza un formulario a movimiento (monto entero, campos según tipo) |
 | `validarMovimiento(m, estado)` | Devuelve la lista de errores (vacía si es válido) |
 | `actualizarMovimiento(estado, id, datos)` | Reemplaza un movimiento conservando el id |
@@ -236,13 +253,14 @@ Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba 
 | `parseMonto`, `formatearNumero`, `formatearMonto` | Separadores de miles y formato ₲ |
 | `hoyISO`, `sumarDias`, `uid` | Utilidades de fecha e identificadores |
 
-**`app.js`:** `cargarEstado` (con la copia de datos dañados), `guardar` (arma el texto, graba, y deshace si falla), `cargarPrefs` y `guardarPrefs`, `fmt` (muestra ₲ ••••• si los montos están ocultos), `sincronizarDia`, `render`, `registrarBorrado` y `deshacerBorrado`, `formatearCampoMonto` (separa miles mientras se escribe), `htmlListaMovimientos` y `actualizarListaMovimientos` (solo redibujan la lista al buscar). Hay una función `vista...` por pantalla (`vistaInicio`, `vistaMovimientos`, `vistaListaMovimientos`, `vistaCalendario`, `vistaCargar`, `vistaCuentas`, `vistaAjustes`, `vistaFeriados`, `vistaPresupuestos`), y ayudas como `barrasCategorias` y `variacionTexto`. Las acciones son `guardarMovimiento`, `marcarRealizado`, `borrarMovimiento`, `abrirEdicion`, `cancelarEdicion`, `guardarCuenta`, `guardarSaldo`, `borrarCuenta`, `guardarCategoria`, `borrarCategoria`, `guardarPresupuesto`, `guardarNota`, `borrarNota`, `moverMes`, `irAHoy`, `moverFeriadoForm`, `agregarFeriadoForm`, `restaurarFeriadoUI`, `quitarFeriadoUI`, `descargarRespaldoPrevio`, `descargarCopiaDanada`, `exportar` y `reiniciar`.
+**`app/`:** `cargarEstado` (con la copia de datos dañados), `guardar` (arma el texto, graba, y deshace si falla), `cargarPrefs` y `guardarPrefs`, `fmt` (muestra ₲ ••••• si los montos están ocultos), `sincronizarDia`, `render`, `registrarBorrado` y `deshacerBorrado`, `formatearCampoMonto` (separa miles mientras se escribe), `htmlListaMovimientos` y `actualizarListaMovimientos` (solo redibujan la lista al buscar). Hay una función `vista...` por pantalla (`vistaInicio`, `vistaMovimientos`, `vistaListaMovimientos`, `vistaCalendario`, `vistaCargar`, `vistaCuentas`, `vistaAjustes`, `vistaFeriados`, `vistaPresupuestos`), y ayudas como `barrasCategorias` y `variacionTexto`. Las acciones son `guardarMovimiento`, `marcarRealizado`, `borrarMovimiento`, `abrirEdicion`, `cancelarEdicion`, `guardarCuenta`, `guardarSaldo`, `borrarCuenta`, `guardarCategoria`, `borrarCategoria`, `guardarPresupuesto`, `guardarNota`, `borrarNota`, `moverMes`, `irAHoy`, `moverFeriadoForm`, `agregarFeriadoForm`, `restaurarFeriadoUI`, `quitarFeriadoUI`, `descargarRespaldoPrevio`, `descargarCopiaDanada`, `exportar` y `reiniciar`.
 
 ## 10. Estado de las pruebas
 
-- **Pruebas unitarias:** 44, en `tests/logica.test.js`, con `node --test tests/logica.test.js`. Cubren saldos, transferencias, ahorro, pendientes, "podés gastar", presupuestos, validaciones, edición, CSV (incluidas las fórmulas), importación (identificadores, nombres, notas, feriados ajustados), Pascua, feriados de la ley con ajustes, calendario, notas, formato de montos con coma, montos en palabras, categorías frecuentes, resumen del mes por área, variación frente al mes anterior (también con mes anterior negativo), búsqueda y neto realizado. Todas pasan.
-- **Pruebas de pantalla:** se hicieron en Edge sin interfaz, con datos ficticios, a 390 px de ancho. Se verificó que cada pantalla carga sin errores de JavaScript, que guardar y marcar como pagado funcionan, que el aviso de monto vacío aparece y no guarda, que la edición reemplaza sin duplicar, que el presupuesto se guarda y que el calendario avanza de mes y de año. En la Etapa 2 se verificó además: ocultar montos (y que la elección se recuerde), categorías rápidas, cuenta recordada, monto en palabras, aviso de pago pendiente, "Podés gastar" en positivo y en negativo, la búsqueda sin perder el foco, "Ver más", el filtro por mes, Deshacer al borrar un movimiento, la variación con mes anterior negativo, el resumen por área, y el nombre de los feriados al tocarlos. Sin errores de JavaScript. Las capturas de 390 px mostraron dos problemas que se corrigieron: montos cortados en las tarjetas de vencidos y próximos, y el signo de la variación cuando el mes anterior era negativo. Esas pruebas no están en el proyecto; son scripts temporales.
-- **No probado todavía:** el cursor al escribir montos en un celular real (solo revisado en el código); Deshacer en cuentas y categorías (la prueba cubrió movimientos); instalación real en un Android, modo sin conexión (necesita https), descarga de archivos desde el celular, importación de un respaldo desde el teléfono, la descarga automática de respaldos y la copia de datos dañados en un celular real, y cualquier iPhone.
+- **Pruebas unitarias:** 47, en `tests/logica.test.js`, con `npm test` o `node --test tests/logica.test.js`. Cubren saldos, transferencias, ahorro, pendientes, "podés gastar", presupuestos, validaciones, edición, CSV (incluidas las fórmulas), importación (identificadores, nombres, notas, feriados ajustados), Pascua, feriados de la ley con ajustes, calendario, notas, formato de montos con coma, montos en palabras, categorías frecuentes, resumen del mes por área, variación frente al mes anterior (también con mes anterior negativo), búsqueda, neto realizado, migración de respaldos viejos y rechazo de versiones nuevas. Todas pasan.
+- **Pruebas de pantalla:** se hicieron en Edge sin interfaz, con datos ficticios, a 390 px de ancho. Se verificó que cada pantalla carga sin errores de JavaScript, que guardar y marcar como pagado funcionan, que el aviso de monto vacío aparece y no guarda, que la edición reemplaza sin duplicar, que el presupuesto se guarda y que el calendario avanza de mes y de año. En la Etapa 2 se verificó además: ocultar montos (y que la elección se recuerde), categorías rápidas, cuenta recordada, monto en palabras, aviso de pago pendiente, "Podés gastar" en positivo y en negativo, la búsqueda sin perder el foco, "Ver más", el filtro por mes, Deshacer al borrar un movimiento, la variación con mes anterior negativo, el resumen por área, y el nombre de los feriados al tocarlos. Sin errores de JavaScript. Las capturas de 390 px mostraron dos problemas que se corrigieron: montos cortados en las tarjetas de vencidos y próximos, y el signo de la variación cuando el mes anterior era negativo. Esas pruebas temporales no están en el proyecto. Desde la Etapa 3, las pruebas de pantalla sí están: `npm run test:pantalla`, con 9 pruebas (cargar y baja el saldo, pendiente a pagado sin duplicar, editar sin duplicar, monto vacío, monto al cambiar de tipo, exportar/borrar/importar, calendario de diciembre a enero, nota con HTML, modo sin conexión). Corren con Microsoft Edge en Windows y con Chromium en GitHub Actions.
+- **Probado en el celular del usuario:** la app funciona bien en el uso general (etapas 1 y 2).
+- **No probado todavía:** descarga de archivos desde el celular, importación de un respaldo desde el teléfono, la descarga automática de respaldos y la copia de datos dañados en un celular real, y cualquier iPhone.
 
 ## 11. Limitaciones conocidas
 
@@ -262,15 +280,15 @@ Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba 
 14. **Deshacer** dura 6 segundos y se pierde al recargar o cerrar la app.
 15. **Importar respaldo** reemplaza todo (con respaldo automático previo).
 16. **Almacenamiento:** `localStorage` tiene un límite aproximado de 5 MB. La app avisa si no puede guardar, pero no hay estrategia de limpieza.
-17. **Sin pruebas automáticas de pantalla** dentro del proyecto.
+17. **Pruebas de pantalla:** cubren 9 flujos principales, no todas las pantallas ni todos los casos borde.
 18. **Importación desde el Excel** original: no implementada.
 19. **Descarga automática de respaldos:** depende de que el navegador o el celular permita descargar archivos sin pedir permiso. No se verificó en Android.
 
 ## 12. Hoja de ruta propuesta
 
-Ver el plan por etapas en el mensaje de planificación. Están aplicadas la Etapa 1 (arreglos urgentes) y la Etapa 2 (presentación y diseño). Falta probarlas en el celular antes de la Etapa 3 (estructura y pruebas).
+Ver el plan por etapas en el mensaje de planificación. Están aplicadas la Etapa 1 (arreglos urgentes), la Etapa 2 (presentación y diseño) y la Etapa 3 (estructura y pruebas). La Etapa 2 se probó en el celular del usuario. Sigue la Etapa 4 (respaldo cifrado, recordatorio de respaldo, calendario .ics e importación del Excel).
 
-1. **Probar en Android y publicar en GitHub Pages.** Es el paso que falta para validar todo lo anterior en el dispositivo real.
+1. **Publicación:** hecha en GitHub Pages. Cada etapa se sube con commit y push, y se prueba en el celular antes de seguir.
 2. **Pagos fijos recurrentes** (propuesta):
    - Nueva lista `recurrentes`: `{ id, nombre, categoriaId, cuentaId, monto, diaVencimiento, desde: "AAAA-MM", hasta: "AAAA-MM" o null }`.
    - Las ocurrencias de cada mes se calculan, no se guardan. Estado: pagada si existe un movimiento con ese `recurrenciaId` y `mesPrevisto`; vencida si pasó el día y no hay pago; pendiente en otro caso.
@@ -295,13 +313,14 @@ Ver el plan por etapas en el mensaje de planificación. Están aplicadas la Etap
 3. ¿Cómo proteger datos financieros en una PWA sin servidor propio? PIN, cifrado local y respaldos cifrados: ¿qué vale la pena y qué no?
 4. ¿Qué se puede hacer de verdad con avisos en Android desde una PWA sin servidor?
 5. ¿Qué pruebas automatizadas de pantalla conviene agregar, y con qué herramienta?
-6. Revisión del código: posibles errores en `app.js` (manejo del formulario y del foco al re-renderizar) y en `logica.js`.
+6. Revisión del código: posibles errores en `app/` (manejo del formulario y del foco al re-renderizar) y en `logica.js`. En modo estricto de TypeScript quedan 175 parámetros sin tipo; no afectan el funcionamiento.
 
 ## 14. Cómo ejecutar y publicar
 
-- **Pruebas:** `node --test tests/logica.test.js` (Node 18 o superior).
+- **Pruebas:** `npm test` (lógica, con Node 18 o superior) y `npm run test:pantalla` (pantalla, con Microsoft Edge). Ver el README.
 - **Abrir en la computadora:** `index.html` en el navegador. El modo sin conexión solo funciona con https.
 - **Publicar:** GitHub Pages desde la rama principal, carpeta raíz. La URL es pública, pero no contiene datos: cada usuario guarda los suyos en su dispositivo.
 - **Instalar en Android:** abrir la URL en Chrome, menú ⋮ > "Instalar aplicación".
 - **Instalar en iPhone:** abrir la URL en Safari, Compartir > "Agregar a pantalla de inicio".
 - **Después de cambiar archivos:** subir `VERSION` en `sw.js`.
+- **Archivo nuevo de la app:** agregarlo también a la lista `ARCHIVOS` de `sw.js` y a `index.html`, para que funcione sin conexión.

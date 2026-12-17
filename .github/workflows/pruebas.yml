@@ -1,0 +1,30 @@
+# Corre las pruebas de lógica y de pantalla en cada envío a GitHub.
+# Si alguna falla, el envío aparece con una X roja en la pestaña "Actions" del repositorio.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias de prueba
+        run: npm ci
+
+      - name: Pruebas de lógica
+        run: npm test
+
+      - name: Instalar Chromium para las pruebas de pantalla
+        run: npx playwright install --with-deps chromium
+
+      - name: Pruebas de pantalla
+        run: npm run test:pantalla

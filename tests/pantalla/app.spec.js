@@ -1,0 +1,159 @@
+// Pruebas de pantalla en un celular de 390 px. Cada prueba empieza con el almacenamiento vacío
+// y con datos ficticios. Corren con: npm run test:pantalla
+const { test, expect } = require('@playwright/test');
+
+async function irA(page, pestana) {
+  await page.locator('nav [data-tab="' + pestana + '"]').click();
+}
+
+async function datosGuardados(page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('finanzas-personal-v1')));
+}
+
+// Carga un gasto (o ingreso) desde la pantalla + Cargar, usando la cuenta y categoría que propone la app.
+async function cargarGasto(page, monto, { pendiente = false } = {}) {
+  await irA(page, 'cargar');
+  await page.locator('#monto').fill(monto);
+  if (pendiente) await page.locator('button[data-estado="pendiente"]').click();
+  await page.locator('button[form="form-mov"]').click();
+}
+
+test.beforeEach(async ({ page }) => {
+  // Diálogos de confirmación (borrar todo, importar): se aceptan.
+  page.on('dialog', (d) => d.accept());
+});
+
+test('1. cargar un gasto realizado baja el saldo de la cuenta y el disponible', async ({ page }) => {
+  await page.goto('/');
+  await irA(page, 'cuentas');
+  const formSaldo = page.locator('form[data-form="saldo"]').first();
+  await formSaldo.locator('input[name="saldo"]').fill('1000000');
+  await formSaldo.locator('button[type="submit"]').click();
+  await expect(page.locator('.aviso')).toContainText('Saldo inicial de');
+
+  await cargarGasto(page, '50000');
+  await expect(page.locator('.aviso')).toContainText('Guardado: gasto de');
+
+  await irA(page, 'inicio');
+  await expect(page.locator('#contenido .grande')).toContainText('950.000');
+  await irA(page, 'cuentas');
+  await expect(page.locator('#contenido')).toContainText('950.000');
+});
+
+test('2. un pendiente marcado como "Pagado" pasa a realizado sin duplicarse', async ({ page }) => {
+  await page.goto('/');
+  await cargarGasto(page, '30000', { pendiente: true });
+  await irA(page, 'inicio');
+  await page.locator('[data-accion="marcar"]').first().click();
+  await expect(page.locator('.aviso')).toContainText('marcado como realizado');
+
+  await irA(page, 'movimientos');
+  await expect(page.locator('#lista-movimientos li')).toHaveCount(1);
+  await expect(page.locator('#lista-movimientos .chip')).toHaveCount(0);
+  const movs = await datosGuardados(page);
+  expect(movs.movimientos).toHaveLength(1);
+  expect(movs.movimientos[0].estado).toBe('realizado');
+});
+
+test('3. editar un movimiento no lo duplica', async ({ page }) => {
+  await page.goto('/');
+  await cargarGasto(page, '20000');
+  await irA(page, 'movimientos');
+  await page.locator('[data-accion="editar"]').first().click();
+  await page.locator('#monto').fill('25000');
+  await page.locator('button[form="form-mov"]').click();
+
+  await expect(page.locator('#lista-movimientos li')).toHaveCount(1);
+  await expect(page.locator('#lista-movimientos')).toContainText('25.000');
+  const movs = await datosGuardados(page);
+  expect(movs.movimientos).toHaveLength(1);
+});
+
+test('4. monto vacío: aparece el aviso y no se guarda', async ({ page }) => {
+  await page.goto('/');
+  await irA(page, 'cargar');
+  await page.locator('button[form="form-mov"]').click();
+  await expect(page.locator('.aviso.error')).toContainText('Ingresá un monto mayor que cero.');
+  const movs = await datosGuardados(page);
+  expect(movs === null || movs.movimientos.length === 0).toBeTruthy();
+});
+
+test('5. escribir un monto y cambiar Gasto por Ingreso: el monto sigue ahí', async ({ page }) => {
+  await page.goto('/');
+  await irA(page, 'cargar');
+  await page.locator('#monto').fill('12345');
+  await page.locator('button[data-tipo="ingreso"]').click();
+  await expect(page.locator('#monto')).toHaveValue('12.345');
+  await expect(page.locator('button[data-tipo="ingreso"]')).toHaveClass(/activo/);
+});
+
+test('6. exportar JSON, borrar todo e importar: los datos quedan iguales', async ({ page }) => {
+  await page.goto('/');
+  await cargarGasto(page, '50000');
+  const antes = await datosGuardados(page);
+
+  await irA(page, 'ajustes');
+  const [descarga] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('[data-accion="exportar-json"]').click()
+  ]);
+  const ruta = await descarga.path();
+
+  await page.locator('[data-accion="reiniciar"]').click();
+  await expect(page.locator('.aviso')).toContainText('Datos borrados');
+  const vacio = await datosGuardados(page);
+  expect(vacio.movimientos).toHaveLength(0);
+
+  await irA(page, 'ajustes');
+  await page.locator('#archivo').setInputFiles(ruta);
+  await expect(page.locator('.aviso')).toContainText('Respaldo importado');
+  const despues = await datosGuardados(page);
+  expect(despues.cuentas).toEqual(antes.cuentas);
+  expect(despues.categorias).toEqual(antes.categorias);
+  expect(despues.movimientos).toEqual(antes.movimientos);
+});
+
+test('7. calendario: de diciembre a enero cambia el año y muestra los feriados', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 17, 12, 0));
+  await page.goto('/');
+  await irA(page, 'movimientos');
+  await page.locator('[data-vista="calendario"]').click();
+  await expect(page.locator('.cal-cab b')).toHaveText('Diciembre de 2026');
+
+  await page.locator('[data-accion="cal-next"]').click();
+  await expect(page.locator('.cal-cab b')).toHaveText('Enero de 2027');
+  await expect(page.locator('button[data-accion="cal-dia"][data-fecha="2027-01-01"]')).toHaveClass(/feriado/);
+});
+
+test('8. una nota con <b>hola</b> se ve como texto, no en negrita', async ({ page }) => {
+  await page.goto('/');
+  await irA(page, 'movimientos');
+  await page.locator('[data-vista="calendario"]').click();
+  const form = page.locator('form[data-form="nota"]');
+  await form.locator('input[name="texto"]').fill('<b>hola</b>');
+  await form.locator('button[type="submit"]').click();
+
+  await expect(page.locator('.texto-nota').last()).toHaveText('<b>hola</b>');
+  await expect(page.locator('.texto-nota b')).toHaveCount(0);
+});
+
+test('9. sin conexión: con la app ya cargada, la app abre igual', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  // Espera a que el service worker haya guardado los archivos en la caché.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 40; i++) {
+      const claves = await caches.keys();
+      if (claves.length) return true;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return false;
+  });
+  await page.reload();
+  await expect(page.locator('#contenido')).toContainText('Podés gastar');
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#contenido')).toContainText('Podés gastar');
+  await context.setOffline(false);
+});

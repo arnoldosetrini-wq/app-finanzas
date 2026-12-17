@@ -1,0 +1,13 @@
+{
+  "name": "app-finanzas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Control financiero personal (PWA). La app no usa npm: estas dependencias son solo para las pruebas.",
+  "scripts": {
+    "test": "node --test tests/logica.test.js",
+    "test:pantalla": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}

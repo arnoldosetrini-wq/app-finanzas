@@ -535,3 +535,36 @@ test('netoRealizado suma ingresos y resta gastos realizados, sin pendientes', ()
   ];
   assert.equal(L.netoRealizado(movs), 700);
 });
+
+test('migrar lleva un respaldo viejo (sin versión, sin notas ni presupuestos) a la versión actual', () => {
+  const viejo = {
+    cuentas: [{ id: 'c1', nombre: 'Banco', saldoInicial: 100000, ahorro: false }],
+    categorias: [{ id: 'g1', nombre: 'Comida', tipo: 'gasto', area: 'personal' }],
+    movimientos: []
+  };
+  const m = L.migrar(viejo);
+  assert.equal(m.version, L.VERSION_DATOS);
+  assert.deepEqual(m.notas, []);
+  assert.deepEqual(m.feriadosAjustes, []);
+  assert.equal(m.categorias[0].presupuesto, 0);
+});
+
+test('migrar rechaza datos de una versión más nueva en vez de tocarlos', () => {
+  assert.throws(
+    () => L.migrar({ version: L.VERSION_DATOS + 1, cuentas: [], categorias: [], movimientos: [] }),
+    /más nueva/
+  );
+});
+
+test('importarJSON acepta un respaldo versión 1 sin notas ni presupuestos y lo deja completo', () => {
+  const texto = JSON.stringify({
+    version: 1,
+    cuentas: [{ id: 'c1', nombre: 'Banco', saldoInicial: 100000, ahorro: false }],
+    categorias: [{ id: 'g1', nombre: 'Comida', tipo: 'gasto', area: 'personal' }],
+    movimientos: []
+  });
+  const d = L.importarJSON(texto);
+  assert.equal(d.version, L.VERSION_DATOS);
+  assert.deepEqual(d.notas, []);
+  assert.equal(d.categorias[0].presupuesto, 0);
+});

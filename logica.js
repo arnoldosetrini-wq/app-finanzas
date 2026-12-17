@@ -1,8 +1,14 @@
+// @ts-check
 /*
  * Lógica de la app de finanzas personales. No toca la pantalla.
  * Sirve en el navegador (window.Logica) y en Node (para las pruebas).
- * Todos los montos son enteros en guaraníes.
+ * Todos los montos son enteros en guaraníes. Los tipos de datos están en tipos.js.
  */
+/** @typedef {import('./tipos.js').Estado} Estado */
+/** @typedef {import('./tipos.js').Movimiento} Movimiento */
+/** @typedef {import('./tipos.js').Cuenta} Cuenta */
+/** @typedef {import('./tipos.js').Categoria} Categoria */
+/** @typedef {import('./tipos.js').Nota} Nota */
 (function (raiz) {
   'use strict';
 
@@ -656,6 +662,20 @@
     return datos;
   }
 
+  // Lleva un estado o respaldo a la versión actual de los datos, paso a paso.
+  // Cada cambio de formato agrega un paso aquí y sube VERSION_DATOS. Lanza error si el dato
+  // viene de una versión más nueva que esta app, para no tocar datos que no entiende.
+  function migrar(datos) {
+    var v = Number(datos.version) || 0; // los respaldos viejos no tenían versión
+    if (v > VERSION_DATOS) {
+      throw new Error('Este respaldo es de una versión más nueva de la app. Actualizá la app para abrirlo.');
+    }
+    // v 0 → 1: sin cambios de formato (solo faltan campos que completarEstado agrega).
+    // Para un cambio futuro: if (v < 2) { ...transformar...; v = 2; }
+    datos.version = VERSION_DATOS;
+    return completarEstado(datos);
+  }
+
   function revisarIds(lista, etiqueta) {
     var vistos = new Set();
     lista.forEach(function (x) {
@@ -680,7 +700,7 @@
     if (!datos || !Array.isArray(datos.cuentas) || !Array.isArray(datos.categorias) || !Array.isArray(datos.movimientos)) {
       throw new Error('El archivo no es un respaldo de esta app.');
     }
-    completarEstado(datos);
+    migrar(datos);
     revisarIds(datos.cuentas, 'cuentas');
     revisarIds(datos.categorias, 'categorías');
     revisarIds(datos.movimientos, 'movimientos');
@@ -744,6 +764,7 @@
     exportarCSV: exportarCSV,
     exportarJSON: exportarJSON,
     importarJSON: importarJSON,
+    migrar: migrar,
     resumenDisponible: resumenDisponible,
     categoriasFrecuentes: categoriasFrecuentes,
     montoEnPalabras: montoEnPalabras,
