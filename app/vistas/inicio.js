@@ -118,7 +118,11 @@
 
       '<h2>Próximos pagos</h2>' +
       (proximos.length
-        ? '<ul class="lista">' + proximos.map(function (m) { return filaPago(m, hoy); }).join('') + '</ul>'
+        ? '<ul class="lista">' + proximos.map(function (m) { return filaPago(m, hoy); }).join('') + '</ul>' +
+          (pe.vencidos.length + pe.proximos.length > proximos.length
+            ? '<p class="ayuda">Hay ' + (pe.vencidos.length + pe.proximos.length - proximos.length) +
+              ' más. Los ves en Movimientos, con el filtro Pendientes.</p>'
+            : '')
         : '<p class="vacio">No tenés pagos pendientes. ✔</p>') +
 
       '<h2>Este mes · ' + esc(A.nombreMes(Number(mesActual.slice(0, 4)), Number(mesActual.slice(5, 7)))) + '</h2>' +

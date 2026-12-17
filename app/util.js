@@ -65,9 +65,10 @@
     return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('es-PY', { weekday: 'long', day: 'numeric', month: 'long' });
   }
 
+  // "05/01" para el 5 de enero: día/mes con dos cifras, para que las columnas queden parejas.
   function fechaCorta(iso) {
     var p = partes(iso);
-    return p[2] + '/' + p[1];
+    return (p[2] < 10 ? '0' : '') + p[2] + '/' + (p[1] < 10 ? '0' : '') + p[1];
   }
 
   function textoPlazo(fecha, hoy) {

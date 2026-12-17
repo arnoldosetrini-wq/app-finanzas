@@ -85,7 +85,7 @@ app-finanzas/
 ├── .github/workflows/pruebas.yml   Corre las dos pruebas en GitHub en cada envío
 └── tests/
     ├── logica.test.js    47 pruebas de la lógica (node:test)
-    └── pantalla/         9 pruebas de pantalla (Playwright) y servidor local para correrlas
+    └── pantalla/         11 pruebas de pantalla (Playwright) y servidor local para correrlas
 ```
 
 Constantes importantes:
@@ -93,7 +93,7 @@ Constantes importantes:
 - Preferencias de pantalla: `finanzas-personal-prefs`, con `{ ultimaCuenta: { gasto, ingreso, transferencia }, ocultarMontos }`. No forma parte de los datos ni de los respaldos.
 - Copia de datos que no se pudieron leer: `finanzas-personal-v1-danado-AAAA-MM-DD` (si ya existe una de ese día, se agrega `-2`, `-3`…). Nunca se borra sola.
 - Versión de los datos: `VERSION_DATOS` en `logica.js` (hoy 1). Un cambio de formato sube este número y agrega un paso en `migrar()`.
-- Versión de caché del service worker: `finanzas-v6`. Hay que subirla cada vez que cambie un archivo de la app, para que los celulares descarguen la versión nueva.
+- Versión de caché del service worker: `finanzas-v7`. Hay que subirla cada vez que cambie un archivo de la app, para que los celulares descarguen la versión nueva.
 
 ## 6. Modelo de datos
 
@@ -197,7 +197,7 @@ Valores permitidos:
 - El nombre "Día de la Jura de la Constitución" va abreviado (la ley dice "…Constitución Nacional") para respetar el límite de 40 caracteres.
 - La ley también menciona el 15 de agosto "y eventualmente" el Día de Transmisión del Mando Presidencial. No está incluido.
 - Las notas van ancladas a una fecha, con 1 a 300 caracteres. No se editan: se borran y se vuelven a crear.
-- Si la app queda abierta de un día para otro, al volver a mostrarla "hoy", el calendario y la fecha por defecto del formulario se actualizan. La fecha que el usuario eligió a mano no se cambia.
+- Si la app queda abierta de un día para otro, al volver a mostrarla "hoy", el calendario y la fecha por defecto del formulario se actualizan. La fecha que el usuario eligió a mano no se cambia. Si el día no cambió, la pantalla no se vuelve a dibujar, así no se pierde lo que se estaba escribiendo.
 
 **Respaldo**
 - El JSON incluye todo el estado, con los feriados ajustados. No incluye las preferencias de pantalla.
@@ -205,17 +205,18 @@ Valores permitidos:
 - Un respaldo se rechaza entero si tiene identificadores no válidos o repetidos, nombres vacíos o de más de 40 caracteres, notas de más de 300, feriados ajustados con datos no válidos o movimientos incompletos. No se importa nada a medias.
 - "Borrar todos los datos" también descarga antes un respaldo: `finanzas-antes-de-borrar-AAAA-MM-DD.json`.
 - Si lo guardado en `localStorage` no se puede leer, se copia tal cual en `finanzas-personal-v1-danado-AAAA-MM-DD` y se avisa. En Ajustes aparece "Descargar copia dañada" mientras exista esa copia. Si no se puede ni copiar, la app no guarda nada hasta que se libere espacio.
+- Si lo guardado es de una versión más nueva de la app, no se copia como dañado ni se toca: la app muestra un aviso, no muestra ni guarda nada, y pide recargar con conexión para actualizarse. Así no se pisan los datos con una base vacía.
 - CSV con separador `;` y BOM UTF-8, para que Excel en configuración hispana lo abra bien. Las celdas que empiezan con `=`, `+`, `-` o `@` llevan una comilla simple delante, para que Excel no las tome como fórmula.
 
 ## 8. Pantallas y navegación
 
 Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba a la derecha, el botón 👁 oculta o muestra todos los montos de la pantalla (aparecen como ₲ •••••). Solo cambia lo que se ve: los respaldos y el CSV siguen con los montos completos.
 
-- **Inicio:** tarjeta "Podés gastar" (disponible menos pagos pendientes; en rojo si es negativo, con cuánto falta), tarjetas de vencidos, próximos 30 días y por cobrar (aparte), lista de próximos pagos con botón "Pagado", resultado del mes con variación frente al mes anterior y gastos por categoría en barras (filtro Personal | PROYECTA | Todo), presupuesto del mes y saldos por cuenta con total y ahorro. Si todavía no hay movimientos y los saldos están en cero, muestra un primer paso.
+- **Inicio:** tarjeta "Podés gastar" (disponible menos pagos pendientes; en rojo si es negativo, con cuánto falta), tarjetas de vencidos, próximos 30 días y por cobrar (aparte), lista de próximos pagos con botón "Pagado" (si hay más de 6, lo indica y remite a Movimientos, filtro Pendientes), resultado del mes con variación frente al mes anterior y gastos por categoría en barras (filtro Personal | PROYECTA | Todo), presupuesto del mes y saldos por cuenta con total y ahorro. Si todavía no hay movimientos y los saldos están en cero, muestra un primer paso.
 - **Movimientos:** selector Lista | Calendario.
   - *Lista:* filtro Todos | Pendientes, buscador (nota, categoría o cuenta), selector de mes, agrupada por fecha con el total del día (ingresos − gastos realizados). Muestra 100 y un botón "Ver más" para seguir. Cada movimiento tiene Pagado/Cobrado (si está pendiente), Editar y Borrar.
   - *Calendario:* cuadrícula mensual con puntos de color (gasto, ingreso, pendiente, feriado, nota). Navegación con ‹ ›, botón "Ir a hoy". Al tocar un día: movimientos, feriado (con su nombre, y si es móvil), notas (con borrar) y formulario para anotar.
-- **+ Cargar:** selector Gasto | Ingreso | Transferencia, monto grande con el valor en palabras, categorías más usadas de los últimos 60 días (tocar una la elige), cuenta (o "desde" y "hacia"), fecha, Realizado | Pendiente y nota. El botón Guardar queda fijo abajo, siempre visible. La cuenta propuesta es la última que se usó para ese tipo. En modo edición muestra un banner con "Cancelar edición" y el botón dice "Guardar cambios". Si cambiás de pestaña sin guardar, la edición se descarta. La fecha se pone en hoy salvo que el usuario la haya elegido a mano.
+- **+ Cargar:** selector Gasto | Ingreso | Transferencia, monto grande con el valor en palabras, categorías más usadas de los últimos 60 días (tocar una la elige), cuenta (o "desde" y "hacia"), fecha, Realizado | Pendiente y nota. El botón Guardar queda fijo abajo, siempre visible. La cuenta propuesta es la última que se usó para ese tipo. Si no hay una propuesta, aparece «Elegí una cuenta» y «Elegí una categoría»: la app no elige por su cuenta, y no guarda hasta que el usuario elija (el aviso lo dice). En modo edición muestra un banner con "Cancelar edición" y el botón dice "Guardar cambios". Si cambiás de pestaña sin guardar, la edición se descarta. La fecha se pone en hoy salvo que el usuario la haya elegido a mano.
 - **Cuentas:** lista con saldo actual, saldo inicial editable en línea, botón Eliminar si no tiene movimientos. Alta de cuenta con nombre, saldo inicial y opción de ahorro.
 - **Ajustes:** categorías de ingreso y de gasto (alta, baja si no están en uso, presupuesto mensual en gastos). **Feriados del año** (con ‹ › para cambiar de año; mover, volver a la fecha original, quitar un feriado agregado, y agregar uno). Respaldo JSON, exportación CSV, importar respaldo, descargar copia dañada (si existe) y borrar todo.
 
@@ -258,7 +259,7 @@ Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba 
 ## 10. Estado de las pruebas
 
 - **Pruebas unitarias:** 47, en `tests/logica.test.js`, con `npm test` o `node --test tests/logica.test.js`. Cubren saldos, transferencias, ahorro, pendientes, "podés gastar", presupuestos, validaciones, edición, CSV (incluidas las fórmulas), importación (identificadores, nombres, notas, feriados ajustados), Pascua, feriados de la ley con ajustes, calendario, notas, formato de montos con coma, montos en palabras, categorías frecuentes, resumen del mes por área, variación frente al mes anterior (también con mes anterior negativo), búsqueda, neto realizado, migración de respaldos viejos y rechazo de versiones nuevas. Todas pasan.
-- **Pruebas de pantalla:** se hicieron en Edge sin interfaz, con datos ficticios, a 390 px de ancho. Se verificó que cada pantalla carga sin errores de JavaScript, que guardar y marcar como pagado funcionan, que el aviso de monto vacío aparece y no guarda, que la edición reemplaza sin duplicar, que el presupuesto se guarda y que el calendario avanza de mes y de año. En la Etapa 2 se verificó además: ocultar montos (y que la elección se recuerde), categorías rápidas, cuenta recordada, monto en palabras, aviso de pago pendiente, "Podés gastar" en positivo y en negativo, la búsqueda sin perder el foco, "Ver más", el filtro por mes, Deshacer al borrar un movimiento, la variación con mes anterior negativo, el resumen por área, y el nombre de los feriados al tocarlos. Sin errores de JavaScript. Las capturas de 390 px mostraron dos problemas que se corrigieron: montos cortados en las tarjetas de vencidos y próximos, y el signo de la variación cuando el mes anterior era negativo. Esas pruebas temporales no están en el proyecto. Desde la Etapa 3, las pruebas de pantalla sí están: `npm run test:pantalla`, con 9 pruebas (cargar y baja el saldo, pendiente a pagado sin duplicar, editar sin duplicar, monto vacío, monto al cambiar de tipo, exportar/borrar/importar, calendario de diciembre a enero, nota con HTML, modo sin conexión). Corren con Microsoft Edge en Windows y con Chromium en GitHub Actions.
+- **Pruebas de pantalla:** se hicieron en Edge sin interfaz, con datos ficticios, a 390 px de ancho. Se verificó que cada pantalla carga sin errores de JavaScript, que guardar y marcar como pagado funcionan, que el aviso de monto vacío aparece y no guarda, que la edición reemplaza sin duplicar, que el presupuesto se guarda y que el calendario avanza de mes y de año. En la Etapa 2 se verificó además: ocultar montos (y que la elección se recuerde), categorías rápidas, cuenta recordada, monto en palabras, aviso de pago pendiente, "Podés gastar" en positivo y en negativo, la búsqueda sin perder el foco, "Ver más", el filtro por mes, Deshacer al borrar un movimiento, la variación con mes anterior negativo, el resumen por área, y el nombre de los feriados al tocarlos. Sin errores de JavaScript. Las capturas de 390 px mostraron dos problemas que se corrigieron: montos cortados en las tarjetas de vencidos y próximos, y el signo de la variación cuando el mes anterior era negativo. Esas pruebas temporales no están en el proyecto. Desde la Etapa 3, las pruebas de pantalla sí están: `npm run test:pantalla`, con 11 pruebas (cargar y baja el saldo, pendiente a pagado sin duplicar, editar sin duplicar, monto vacío, monto al cambiar de tipo, exportar/borrar/importar, calendario de diciembre a enero, nota con HTML, modo sin conexión, datos de una versión más nueva que no se pisan, y cuenta o categoría sin elegir). Corren con Microsoft Edge en Windows y con Chromium en GitHub Actions.
 - **Probado en el celular del usuario:** la app funciona bien en el uso general (etapas 1 y 2).
 - **No probado todavía:** descarga de archivos desde el celular, importación de un respaldo desde el teléfono, la descarga automática de respaldos y la copia de datos dañados en un celular real, y cualquier iPhone.
 
@@ -280,13 +281,13 @@ Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba 
 14. **Deshacer** dura 6 segundos y se pierde al recargar o cerrar la app.
 15. **Importar respaldo** reemplaza todo (con respaldo automático previo).
 16. **Almacenamiento:** `localStorage` tiene un límite aproximado de 5 MB. La app avisa si no puede guardar, pero no hay estrategia de limpieza.
-17. **Pruebas de pantalla:** cubren 9 flujos principales, no todas las pantallas ni todos los casos borde.
+17. **Pruebas de pantalla:** cubren 11 flujos principales, no todas las pantallas ni todos los casos borde.
 18. **Importación desde el Excel** original: no implementada.
 19. **Descarga automática de respaldos:** depende de que el navegador o el celular permita descargar archivos sin pedir permiso. No se verificó en Android.
 
 ## 12. Hoja de ruta propuesta
 
-Ver el plan por etapas en el mensaje de planificación. Están aplicadas la Etapa 1 (arreglos urgentes), la Etapa 2 (presentación y diseño) y la Etapa 3 (estructura y pruebas). La Etapa 2 se probó en el celular del usuario. Sigue la Etapa 4 (respaldo cifrado, recordatorio de respaldo, calendario .ics e importación del Excel).
+Ver el plan por etapas en el mensaje de planificación. Están aplicadas la Etapa 1 (arreglos urgentes), la Etapa 2 (presentación y diseño) y la Etapa 3 (estructura y pruebas), y subidas a GitHub. Las pruebas de GitHub Actions pasan. La Etapa 2 se probó en el celular del usuario; la Etapa 3 y la revisión posterior todavía no. Según el plan, la Etapa 4 (respaldo cifrado, recordatorio de respaldo, calendario .ics e importación del Excel) empieza después de esa prueba.
 
 1. **Publicación:** hecha en GitHub Pages. Cada etapa se sube con commit y push, y se prueba en el celular antes de seguir.
 2. **Pagos fijos recurrentes** (propuesta):
@@ -313,7 +314,7 @@ Ver el plan por etapas en el mensaje de planificación. Están aplicadas la Etap
 3. ¿Cómo proteger datos financieros en una PWA sin servidor propio? PIN, cifrado local y respaldos cifrados: ¿qué vale la pena y qué no?
 4. ¿Qué se puede hacer de verdad con avisos en Android desde una PWA sin servidor?
 5. ¿Qué pruebas automatizadas de pantalla conviene agregar, y con qué herramienta?
-6. Revisión del código: posibles errores en `app/` (manejo del formulario y del foco al re-renderizar) y en `logica.js`. En modo estricto de TypeScript quedan 175 parámetros sin tipo; no afectan el funcionamiento.
+6. **Revisión del código (hecha):** se revisaron `logica.js` y todo `app/`. Se corrigieron: datos de una versión más nueva que se trataban como dañados (y el primer guardado podía pisarlos); cuenta y categoría que se guardaban por defecto sin que el usuario las eligiera; el re-dibujado al volver a la app, que borraba lo que se escribía en otras pantallas; una pantalla con error que dejaba la app en blanco. Quedan sin cambiar: el aviso de tipo estricto de TypeScript (175 parámetros sin tipo, sin efecto en el funcionamiento) y la fecha de "Pagado" (limitación 10).
 
 ## 14. Cómo ejecutar y publicar
 

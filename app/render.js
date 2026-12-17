@@ -21,9 +21,21 @@
   function render() {
     A.sincronizarDia();
     document.querySelectorAll('nav.tabs [data-tab]').forEach(function (b) {
-      b.classList.toggle('activo', b.getAttribute('data-tab') === S.vista);
+      var activo = b.getAttribute('data-tab') === S.vista;
+      b.classList.toggle('activo', activo);
+      if (activo) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
     });
     actualizarBotonOjo();
+    var caja = document.getElementById('contenido');
+
+    // Datos de una versión más nueva: no se muestra nada que se pueda cambiar.
+    if (S.bloqueo) {
+      caja.innerHTML = '<div class="aviso error" role="alert">' + A.esc(S.bloqueo) + ' Para no pisarlos, la app no muestra ni guarda nada. ' +
+        'Recargá la página con conexión a internet y volvé a abrirla.</div>';
+      return;
+    }
+
     var vistas = {
       inicio: A.vistaInicio,
       movimientos: A.vistaMovimientos,
@@ -31,7 +43,15 @@
       cuentas: A.vistaCuentas,
       ajustes: A.vistaAjustes
     };
-    var contenido = vistas[S.vista]();
+    var contenido;
+    try {
+      contenido = vistas[S.vista]();
+    } catch (e) {
+      // Si una pantalla falla, la app no queda en blanco: se avisa y se puede volver a Inicio.
+      console.error('No se pudo dibujar la pantalla "' + S.vista + '":', e);
+      contenido = '<div class="aviso error" role="alert">No se pudo mostrar esta pantalla.</div>' +
+        '<button class="principal" type="button" data-tab="inicio">Volver a Inicio</button>';
+    }
     var msg = '';
     if (S.aviso) {
       msg = '<div class="aviso ' + S.aviso.tipo + '" role="status">' + A.esc(S.aviso.texto) + '</div>';
@@ -41,7 +61,7 @@
       msg += '<div class="aviso ok deshacer" role="status"><span>' + A.esc(S.deshacer.texto) + '</span>' +
         '<button class="mini" type="button" data-accion="deshacer">Deshacer</button></div>';
     }
-    document.getElementById('contenido').innerHTML = msg + contenido;
+    caja.innerHTML = msg + contenido;
     if (S.enfocarMonto) {
       S.enfocarMonto = false;
       var campo = document.querySelector('#form-mov [name="monto"]');

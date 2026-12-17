@@ -125,9 +125,11 @@
     A.importarArchivo(input);
   });
 
-  // Al volver a la app (por ejemplo, desde otra aplicación del celular) se redibuja con la fecha de hoy.
+  // Al volver a la app (por ejemplo, desde otra aplicación del celular) se redibuja solo si cambió el día,
+  // para que "hoy" sea correcto. Si no cambió, no se redibuja: así no se pierde lo que se estaba escribiendo.
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
+    if (window.Logica.hoyISO() === S.ultimoHoy) return;
     A.leerFormulario();
     A.render();
   });

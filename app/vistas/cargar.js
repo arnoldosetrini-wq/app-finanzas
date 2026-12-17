@@ -7,16 +7,21 @@
   var S = A.S;
   var esc = A.esc;
 
+  // Si todavía no se eligió nada (o lo elegido ya no existe), la primera opción es un "Elegí…"
+  // deshabilitado. Así la app no guarda una cuenta o categoría que el usuario no miró.
   function opcionesCuentas(seleccionada) {
-    return S.estado.cuentas.map(function (c) {
-      return '<option value="' + c.id + '"' + (c.id === seleccionada ? ' selected' : '') + '>' + esc(c.nombre) + '</option>';
-    }).join('');
+    var hay = S.estado.cuentas.some(function (c) { return c.id === seleccionada; });
+    return '<option value="" disabled' + (hay ? '' : ' selected') + '>Elegí una cuenta</option>' +
+      S.estado.cuentas.map(function (c) {
+        return '<option value="' + c.id + '"' + (c.id === seleccionada ? ' selected' : '') + '>' + esc(c.nombre) + '</option>';
+      }).join('');
   }
 
   function opcionesCategorias(tipo, seleccionada) {
-    return S.estado.categorias
-      .filter(function (c) { return c.tipo === tipo; })
-      .map(function (c) {
+    var lista = S.estado.categorias.filter(function (c) { return c.tipo === tipo; });
+    var hay = lista.some(function (c) { return c.id === seleccionada; });
+    return '<option value="" disabled' + (hay ? '' : ' selected') + '>Elegí una categoría</option>' +
+      lista.map(function (c) {
         return '<option value="' + c.id + '"' + (c.id === seleccionada ? ' selected' : '') + '>' + esc(c.nombre) + '</option>';
       }).join('');
   }
@@ -65,20 +70,20 @@
       (esTransferencia ? '' :
         chips +
         '<label class="campo">Categoría' +
-          '<select name="categoriaId" required>' + opcionesCategorias(b.tipo, b.categoriaId) + '</select>' +
+          '<select name="categoriaId">' + opcionesCategorias(b.tipo, b.categoriaId) + '</select>' +
         '</label>') +
 
       '<label class="campo">' + (esTransferencia ? 'Desde la cuenta' : 'Cuenta') +
-        '<select name="cuentaId" required>' + opcionesCuentas(b.cuentaId) + '</select>' +
+        '<select name="cuentaId">' + opcionesCuentas(b.cuentaId) + '</select>' +
       '</label>' +
 
       (esTransferencia ?
         '<label class="campo">Hacia la cuenta' +
-          '<select name="cuentaDestinoId" required>' + opcionesCuentas(destinoSeleccionado) + '</select>' +
+          '<select name="cuentaDestinoId">' + opcionesCuentas(destinoSeleccionado) + '</select>' +
         '</label>' : '') +
 
       '<label class="campo">Fecha' +
-        '<input type="date" name="fecha" value="' + esc(b.fecha) + '" required>' +
+        '<input type="date" name="fecha" value="' + esc(b.fecha) + '">' +
       '</label>' +
 
       '<div class="segmento">' +

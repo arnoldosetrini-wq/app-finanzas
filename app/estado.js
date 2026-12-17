@@ -34,7 +34,8 @@
     diaSel: hoyInicial,
     anioFeriados: Number(hoyInicial.slice(0, 4)),
     ultimoGuardado: null,    // texto del último estado que sí se grabó
-    copiaDanadaFallo: false  // true si lo guardado está dañado y no se pudo copiar
+    copiaDanadaFallo: false, // true si lo guardado está dañado y no se pudo copiar
+    bloqueo: null            // texto si lo guardado es de una versión más nueva: no se muestra ni se guarda nada
   };
 
   A.S = S;
@@ -109,6 +110,12 @@
     if (raw !== null) {
       var datos = null;
       try { datos = JSON.parse(raw); } catch (e) { datos = null; }
+      // Datos de una versión más nueva de la app: no son dañados. Se dejan intactos y se bloquea
+      // el guardado, para no pisarlos con datos vacíos.
+      if (esEstadoLegible(datos) && Number(datos.version) > L.VERSION_DATOS) {
+        S.bloqueo = 'Los datos guardados en este dispositivo son de una versión más nueva de la app.';
+        return L.nuevoEstado();
+      }
       var migrado = null;
       if (esEstadoLegible(datos)) {
         try { migrado = L.migrar(datos); } catch (e) { migrado = null; }
@@ -138,6 +145,7 @@
 
   // Primero arma el texto y recién después lo graba. Si la grabación falla, vuelve al último estado guardado.
   function guardar() {
+    if (S.bloqueo) return false;
     if (S.copiaDanadaFallo) {
       S.aviso = { tipo: 'error', texto: 'No se guardó nada: primero hay que liberar espacio del navegador y recargar la app.' };
       return false;

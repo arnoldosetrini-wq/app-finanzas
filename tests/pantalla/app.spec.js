@@ -10,10 +10,13 @@ async function datosGuardados(page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem('finanzas-personal-v1')));
 }
 
-// Carga un gasto (o ingreso) desde la pantalla + Cargar, usando la cuenta y categoría que propone la app.
+// Carga un gasto desde la pantalla + Cargar. Elige la cuenta y la categoría de forma explícita,
+// porque la app ya no elige una por su cuenta.
 async function cargarGasto(page, monto, { pendiente = false } = {}) {
   await irA(page, 'cargar');
   await page.locator('#monto').fill(monto);
+  await page.locator('select[name="cuentaId"]').selectOption({ label: 'Banco Continental' });
+  await page.locator('select[name="categoriaId"]').selectOption({ label: 'Supermercado' });
   if (pendiente) await page.locator('button[data-estado="pendiente"]').click();
   await page.locator('button[form="form-mov"]').click();
 }
@@ -156,4 +159,28 @@ test('9. sin conexión: con la app ya cargada, la app abre igual', async ({ page
   await page.reload();
   await expect(page.locator('#contenido')).toContainText('Podés gastar');
   await context.setOffline(false);
+});
+
+test('10. con datos de una versión más nueva: se avisa, no se muestra ni se pisa nada', async ({ page }) => {
+  await page.goto('/');
+  const original = JSON.stringify({ version: 99, cuentas: [], categorias: [], movimientos: [], notas: [] });
+  await page.evaluate((t) => localStorage.setItem('finanzas-personal-v1', t), original);
+  await page.reload();
+  await expect(page.locator('.aviso.error')).toContainText('versión más nueva');
+  // Tocar otra pestaña sigue bloqueado y no guarda nada.
+  await irA(page, 'inicio');
+  await expect(page.locator('.aviso.error')).toContainText('versión más nueva');
+  const guardado = await page.evaluate(() => localStorage.getItem('finanzas-personal-v1'));
+  expect(guardado).toBe(original);
+});
+
+test('11. sin elegir cuenta ni categoría: la app avisa y no guarda', async ({ page }) => {
+  await page.goto('/');
+  await irA(page, 'cargar');
+  await page.locator('#monto').fill('15000');
+  await page.locator('button[form="form-mov"]').click();
+  await expect(page.locator('.aviso.error')).toContainText('Elegí una categoría de gasto.');
+  await expect(page.locator('.aviso.error')).toContainText('Elegí una cuenta.');
+  const movs = await datosGuardados(page);
+  expect(movs.movimientos).toHaveLength(0);
 });
