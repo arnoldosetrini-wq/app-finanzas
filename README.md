@@ -6,9 +6,10 @@ App personal para registrar cuentas, ingresos, gastos, transferencias y pagos pe
 
 - **Inicio:** "Podés gastar" (disponible menos pagos pendientes), vencidos, pagos de los próximos 30 días, por cobrar, resultado del mes con variación frente al mes anterior, gastos por categoría y saldos por cuenta. El botón 👁 oculta los montos.
 - **+ Cargar:** gasto, ingreso o transferencia, con monto (y en palabras), categorías más usadas, cuenta, fecha, nota y estado (realizado o pendiente).
-- **Movimientos:** lista por fecha, con buscador (nota, categoría o cuenta), filtro por mes, opción de marcar pendientes como pagados o cobrados, editar y borrar. Al borrar aparece "Deshacer" durante 6 segundos.
-- **Presupuesto mensual por categoría** (se carga en Ajustes): en Inicio ves cuánto llevás de cada uno, con alerta al 80 % y aviso de exceso.
+- **Movimientos:** lista por fecha, con buscador (nota, categoría o cuenta), filtro por mes, botón "Pagado" o "Cobrado" en los pendientes (pide la fecha real del pago y guarda la fecha de vencimiento), editar y borrar. Al borrar aparece "Deshacer" durante 6 segundos.
+- **Presupuesto mensual por categoría** (se carga en Ajustes; un cambio vale desde el mes en que lo hacés, sin tocar los meses anteriores): en Inicio ves cuánto llevás de cada uno, con alerta al 80 % y aviso de exceso.
 - **Calendario** (en Movimientos > Calendario): cada día muestra sus movimientos, feriados y notas con puntos de colores. Tocás un día para ver el detalle y anotar algo. Los feriados siguen la Ley 7544/2025 y la Semana Santa se calcula sola para cualquier año. Los feriados móviles se pueden mover, y se puede agregar un feriado extra, en Ajustes > Feriados del año.
+- **Pagos fijos** (se cargan en Ajustes): alquiler, servicios, cuotas. Cada mes aparecen solos en Inicio y en el calendario; se puede pagar una parte, saltear un mes, cambiar el monto de un mes, cambiar el importe desde cierto mes o finalizarlos.
 - **Cuentas:** saldo inicial de cada banco o efectivo, y cuentas de ahorro (no cuentan como disponible).
 - **Ajustes:** categorías propias, feriados del año, respaldo en JSON, exportación a CSV para Excel, importación de respaldo. Antes de importar o borrar todo, la app descarga un respaldo de lo que hay.
 
@@ -82,7 +83,7 @@ No hay datos en ese servidor: solo se publica el código. Cada persona que abra 
 | `app/util.js` | Formato de montos y fechas, búsqueda en listas |
 | `app/render.js` | Dibuja la pantalla actual y los avisos |
 | `app/vistas/*.js` | Una pantalla por archivo: inicio, movimientos, calendario, cargar, cuentas, ajustes |
-| `app/acciones.js` | Guardar, marcar, borrar (con Deshacer), feriados, respaldos e importación |
+| `app/acciones.js` | Guardar, pagar (con fecha), pagos fijos, renombrar, borrar (con Deshacer), feriados, respaldos e importación |
 | `app/eventos.js` | Botones y formularios (cada `data-accion` tiene su función) |
 | `app/main.js` | Arranque: carga los datos y dibuja la primera pantalla |
 | `cifrado.js` | Respaldo cifrado con contraseña (WebCrypto, sin librerías) |

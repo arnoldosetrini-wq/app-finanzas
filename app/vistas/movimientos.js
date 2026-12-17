@@ -17,23 +17,32 @@
     var signo = m.tipo === 'ingreso' ? '+' : (m.tipo === 'gasto' ? '−' : '');
     var clase = m.tipo === 'ingreso' ? 'ingreso' : (m.tipo === 'gasto' ? 'gasto' : '');
     var pendiente = m.estado === 'pendiente';
-    var etiquetaAccion = m.tipo === 'ingreso' ? 'Cobrado' : 'Pagado';
+    var clavePago = 'mov|' + m.id;
+    // "Pagado el 17/12, vencía el 10/12" cuando se pagó otro día que el del vencimiento.
+    var pagoTexto = !pendiente && m.fechaVencimiento && m.fechaVencimiento !== m.fecha
+      ? '<div class="sub">' + A.palabraPago(m.tipo) + ' el ' + A.fechaCorta(m.fecha) + ', vencía el ' + A.fechaCorta(m.fechaVencimiento) +
+        (m.mesPrevisto ? ' (cuota de ' + esc(A.mesCorto(m.mesPrevisto)) + ')' : '') + '</div>'
+      : (m.mesPrevisto ? '<div class="sub">Cuota de ' + esc(A.mesCorto(m.mesPrevisto)) + '</div>' : '');
 
     return '<li class="' + (pendiente ? 'pend' : '') + '">' +
       '<div class="fila-mov">' +
         '<div class="izq">' +
-          '<div class="titulo">' + esc(titulo) + (pendiente ? ' <span class="chip">pendiente</span>' : '') + '</div>' +
+          '<div class="titulo">' + esc(titulo) + (pendiente ? ' <span class="chip">pendiente</span>' : '') +
+            (m.recurrenciaId ? ' <span class="chip">pago fijo</span>' : '') + '</div>' +
           '<div class="sub">' + cuentas + (m.nota ? ' · ' + esc(m.nota) : '') + '</div>' +
+          pagoTexto +
         '</div>' +
         '<div class="derecha">' +
           '<b class="' + clase + '">' + signo + fmt(m.monto) + '</b>' +
         '</div>' +
       '</div>' +
-      '<div class="acciones">' +
-        (pendiente ? '<button class="mini" data-accion="marcar" data-id="' + m.id + '">' + etiquetaAccion + '</button>' : '') +
-        '<button class="mini" data-accion="editar" data-id="' + m.id + '">Editar</button>' +
-        '<button class="mini peligro" data-accion="borrar-mov" data-id="' + m.id + '">Borrar</button>' +
-      '</div>' +
+      (pendiente && S.pagando === clavePago
+        ? A.formPago(clavePago, m.tipo)
+        : '<div class="acciones">' +
+            (pendiente ? A.botonPagar(clavePago, m.tipo) : '') +
+            '<button class="mini" data-accion="editar" data-id="' + m.id + '">Editar</button>' +
+            '<button class="mini peligro" data-accion="borrar-mov" data-id="' + m.id + '">Borrar</button>' +
+          '</div>') +
     '</li>';
   }
 

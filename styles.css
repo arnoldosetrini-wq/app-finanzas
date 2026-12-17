@@ -214,10 +214,14 @@ ul.lista > li.pend { background: var(--ambar-claro); }
 
 .acciones {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   justify-content: flex-end;
   margin-top: 6px;
 }
+
+/* Botones alineados a la izquierda, debajo del contenido de la fila (Renombrar, pagos fijos). */
+.acciones.inicio { justify-content: flex-start; }
 
 .fila {
   display: flex;
@@ -387,10 +391,17 @@ button, .boton {
 
 .inline {
   display: flex;
+  flex-wrap: wrap; /* si no entra en 390 px, baja de renglón en vez de salirse */
   gap: 6px;
   align-items: center;
   margin-top: 6px;
 }
+
+/* Formulario de pago (fecha y, en pagos fijos, monto): cada campo en su renglón si hace falta. */
+.inline.pago { justify-content: flex-end; }
+.inline label { display: flex; align-items: center; gap: 6px; }
+.inline input[type="date"] { min-height: 44px; padding: 8px 10px; width: 160px; max-width: 100%; }
+.inline input[name="nombre"] { flex: 1; min-width: 0; min-height: 44px; padding: 8px 10px; }
 
 .inline .sub { white-space: nowrap; }
 

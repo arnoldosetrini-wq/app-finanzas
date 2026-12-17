@@ -12,11 +12,13 @@
 (function (raiz) {
   'use strict';
 
-  var VERSION_DATOS = 1;
+  // 1: formato inicial. 2: pagos fijos (recurrentes) y presupuesto por vigencia (presupuestos).
+  var VERSION_DATOS = 2;
   var TIPOS = ['gasto', 'ingreso', 'transferencia'];
   var ESTADOS = ['realizado', 'pendiente'];
   var AREAS = ['personal', 'proyecta'];
   var ID_VALIDO = /^[a-z0-9]+$/;
+  var MES_VALIDO = /^\d{4}-(0[1-9]|1[0-2])$/;
 
   // Nombres tomados de tu Excel (hojas Cuentas y Listas). Los saldos los cargás vos en la app.
   var CUENTAS_INICIALES = [
@@ -117,11 +119,12 @@
         return { id: uid(), nombre: nombre, saldoInicial: 0, ahorro: false };
       }),
       categorias: CATEGORIAS_INICIALES.map(function (c) {
-        return { id: uid(), nombre: c.nombre, tipo: c.tipo, area: c.area, presupuesto: 0 };
+        return { id: uid(), nombre: c.nombre, tipo: c.tipo, area: c.area, presupuestos: [] };
       }),
       movimientos: [],
       notas: [],
-      feriadosAjustes: []
+      feriadosAjustes: [],
+      recurrentes: []
     };
   }
 
@@ -174,6 +177,13 @@
         errores.push('Elegí una categoría de ' + m.tipo + '.');
       }
     }
+    // Campos opcionales: pago de un pago fijo y fecha de vencimiento original.
+    if (m.recurrenciaId != null && !(typeof m.recurrenciaId === 'string' && MES_VALIDO.test(String(m.mesPrevisto)))) {
+      errores.push('El pago fijo de este movimiento no es válido.');
+    }
+    if (m.fechaVencimiento != null && !esFechaISO(m.fechaVencimiento)) {
+      errores.push('La fecha de vencimiento no es válida.');
+    }
     return errores;
   }
 
@@ -213,12 +223,15 @@
   }
 
   // Pagos y cobros pendientes. Vencidos: antes de hoy. Próximos: de hoy a 'dias' días.
+  // Los pagos incluyen lo que falta de los pagos fijos hasta esa fecha (marcados con 'ocurrencia').
   function resumenPendientes(estado, hoy, dias) {
     var limite = sumarDias(hoy, dias || 30);
     var pendientes = estado.movimientos
       .filter(function (m) { return m.estado === 'pendiente'; })
       .sort(porFecha);
-    var pagos = pendientes.filter(function (m) { return m.tipo === 'gasto'; });
+    var pagos = pendientes.filter(function (m) { return m.tipo === 'gasto'; })
+      .concat(ocurrenciasPorPagar(estado, hoy, limite))
+      .sort(porFecha);
     var cobros = pendientes.filter(function (m) { return m.tipo === 'ingreso'; });
     var vencidos = pagos.filter(function (m) { return m.fecha < hoy; });
     var proximos = pagos.filter(function (m) { return m.fecha >= hoy && m.fecha <= limite; });
@@ -378,14 +391,16 @@
     return signo + String(v);
   }
 
+  // Una cuenta o categoría está en uso si la usa un movimiento o un pago fijo: no se puede borrar.
   function cuentaEnUso(estado, id) {
     return estado.movimientos.some(function (m) {
       return m.cuentaId === id || m.cuentaDestinoId === id;
-    });
+    }) || (estado.recurrentes || []).some(function (r) { return r.cuentaId === id; });
   }
 
   function categoriaEnUso(estado, id) {
-    return estado.movimientos.some(function (m) { return m.categoriaId === id; });
+    return estado.movimientos.some(function (m) { return m.categoriaId === id; }) ||
+      (estado.recurrentes || []).some(function (r) { return r.categoriaId === id; });
   }
 
   // Si una celda empieza con = + - o @, Excel la tomaría como fórmula: se le antepone una comilla.
@@ -492,15 +507,17 @@
       'METHOD:PUBLISH',
       'X-WR-CALNAME:Vencimientos'
     ];
+    // Gastos pendientes cargados y lo que falta de los pagos fijos (UID: rec-<id>-<mes>@finanzas).
     estado.movimientos
-      .filter(function (m) {
-        return m.estado === 'pendiente' && m.tipo === 'gasto' && m.fecha >= hoy && m.fecha <= limite;
-      })
+      .filter(function (m) { return m.estado === 'pendiente' && m.tipo === 'gasto'; })
+      .concat(ocurrenciasPorPagar(estado, hoy, limite))
+      .filter(function (m) { return m.fecha >= hoy && m.fecha <= limite; })
       .sort(porFecha)
       .forEach(function (m) {
         var cat = categorias[m.categoriaId];
         var cuenta = cuentas[m.cuentaId];
-        var titulo = 'Pagar: ' + (cat ? cat.nombre : 'Sin categoría') + ' ' + formatearMonto(m.monto);
+        var nombre = m.ocurrencia ? m.nombre : (cat ? cat.nombre : 'Sin categoría');
+        var titulo = 'Pagar: ' + nombre + ' ' + formatearMonto(m.monto);
         var detalle = (cuenta ? 'Cuenta: ' + cuenta.nombre : '') + (m.nota ? (cuenta ? '. ' : '') + m.nota : '');
         lineas.push(
           'BEGIN:VEVENT',
@@ -526,7 +543,35 @@
     return lineas.map(icsDoblar).join('\r\n') + '\r\n';
   }
 
-  // Presupuesto mensual por categoría de gasto (solo las que tienen presupuesto cargado).
+  // ---------- Presupuesto por vigencia ----------
+
+  // El presupuesto de una categoría es una lista de tramos { desde: "AAAA-MM", monto }.
+  // Vale el último tramo que empezó en o antes del mes; un monto 0 quiere decir "sin límite".
+  // Así, cambiar el presupuesto no altera los meses pasados.
+  function presupuestoVigente(categoria, mes) {
+    var vigente = 0;
+    (categoria && Array.isArray(categoria.presupuestos) ? categoria.presupuestos : [])
+      .slice()
+      .sort(function (a, b) { return a.desde < b.desde ? -1 : (a.desde > b.desde ? 1 : 0); })
+      .forEach(function (p) { if (p.desde <= mes) vigente = p.monto; });
+    return vigente;
+  }
+
+  // Fija el presupuesto de una categoría de gasto desde un mes en adelante.
+  // Devuelve la lista de errores (vacía si quedó guardado).
+  function fijarPresupuesto(estado, categoriaId, mes, monto) {
+    var c = indexar(estado.categorias)[categoriaId];
+    if (!c || c.tipo !== 'gasto') return ['El presupuesto es solo para categorías de gasto.'];
+    if (!MES_VALIDO.test(String(mes))) return ['El mes no es válido.'];
+    var n = parseMonto(monto);
+    if (presupuestoVigente(c, mes) === n) return [];
+    var lista = (Array.isArray(c.presupuestos) ? c.presupuestos : []).filter(function (p) { return p.desde !== mes; });
+    lista.push({ desde: mes, monto: n });
+    c.presupuestos = lista.sort(function (a, b) { return a.desde < b.desde ? -1 : 1; });
+    return [];
+  }
+
+  // Presupuesto mensual por categoría de gasto (solo las que tienen presupuesto vigente ese mes).
   // 'alerta' desde el 80 % (como en el Excel), 'excedido' desde el 100 %.
   function estadoPresupuestos(estado, mes, umbralAlerta) {
     var umbral = umbralAlerta || 0.8;
@@ -536,9 +581,9 @@
       gastado[m.categoriaId] = (gastado[m.categoriaId] || 0) + m.monto;
     });
     return estado.categorias
-      .filter(function (c) { return c.tipo === 'gasto' && (Number(c.presupuesto) || 0) > 0; })
+      .filter(function (c) { return c.tipo === 'gasto' && presupuestoVigente(c, mes) > 0; })
       .map(function (c) {
-        var presupuesto = Number(c.presupuesto);
+        var presupuesto = presupuestoVigente(c, mes);
         var usado = gastado[c.id] || 0;
         var proporcion = usado / presupuesto;
         var situacion = proporcion >= 1 ? 'excedido' : (proporcion >= umbral ? 'alerta' : 'ok');
@@ -562,10 +607,370 @@
     if (idx === -1) return ['No encontré ese movimiento.'];
     var m = crearMovimiento(datos);
     m.id = id;
+    // Se conservan el vínculo con un pago fijo y la fecha de vencimiento original.
+    var anterior = estado.movimientos[idx];
+    ['recurrenciaId', 'mesPrevisto', 'fechaVencimiento'].forEach(function (k) {
+      if (anterior[k] != null) m[k] = anterior[k];
+    });
     var errores = validarMovimiento(m, estado);
     if (errores.length) return errores;
     estado.movimientos[idx] = m;
     return [];
+  }
+
+  // ---------- "Pagado" sin perder el vencimiento ----------
+
+  // Marca un pendiente como realizado. Guarda la fecha original en fechaVencimiento y pone como
+  // fecha la del pago (hoy, si no se indica otra). Devuelve la lista de errores.
+  function marcarPagado(estado, id, fechaPago) {
+    var m = indexar(estado.movimientos)[id];
+    if (!m) return ['No encontré ese movimiento.'];
+    if (m.estado !== 'pendiente') return ['Ese movimiento ya está realizado.'];
+    var f = fechaPago || hoyISO();
+    if (!esFechaISO(f)) return ['La fecha de pago no es válida.'];
+    if (!m.fechaVencimiento) m.fechaVencimiento = m.fecha;
+    m.fecha = f;
+    m.estado = 'realizado';
+    return [];
+  }
+
+  // ---------- Pagos fijos (recurrentes) ----------
+  //
+  // Un pago fijo: { id, nombre, categoriaId, cuentaId, diaVencimiento (1-31), cadaMeses (1 = todos
+  // los meses), desde: "AAAA-MM", hasta: "AAAA-MM" o null, creado: "AAAA-MM",
+  // importes: [{ desde, monto }], excepciones: [{ mes, tipo: 'omitir' | 'monto' | 'fecha', valor }] }.
+  // Las ocurrencias de cada mes se calculan, no se guardan. Un pago es un movimiento realizado con
+  // recurrenciaId, mesPrevisto y fechaVencimiento: cuenta para su mesPrevisto, no para el mes de su fecha.
+
+  var TIPOS_EXCEPCION = ['omitir', 'monto', 'fecha'];
+
+  function porDesde(a, b) {
+    return a.desde < b.desde ? -1 : (a.desde > b.desde ? 1 : 0);
+  }
+
+  function sumarMeses(mes, n) {
+    var total = Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 1 + n;
+    return Math.floor(total / 12) + '-' + pad2((total % 12) + 1);
+  }
+
+  function mesesEntre(desde, hasta) {
+    return (Number(hasta.slice(0, 4)) - Number(desde.slice(0, 4))) * 12 +
+      Number(hasta.slice(5, 7)) - Number(desde.slice(5, 7));
+  }
+
+  // Día de vencimiento en un mes. Si el mes es más corto (29, 30 o 31), el último día del mes.
+  function fechaDelMes(mes, dia) {
+    var ultimo = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate();
+    return mes + '-' + pad2(Math.min(dia, ultimo));
+  }
+
+  // Importe del mes: el último tramo que empezó en o antes de ese mes.
+  function importeDelMes(r, mes) {
+    var tramos = (r.importes || []).slice().sort(porDesde);
+    var monto = tramos.length ? tramos[0].monto : 0;
+    tramos.forEach(function (t) { if (t.desde <= mes) monto = t.monto; });
+    return monto;
+  }
+
+  function excepcionDe(r, mes, tipo) {
+    return (r.excepciones || []).find(function (e) { return e.mes === mes && e.tipo === tipo; }) || null;
+  }
+
+  function buscarRecurrente(estado, id) {
+    return (estado.recurrentes || []).find(function (r) { return r.id === id; }) || null;
+  }
+
+  // Estado de un mes de un pago fijo:
+  // omitida (excepción "omitir"), pagada (los pagos alcanzan el importe), parcial (pagó menos),
+  // anterior (mes previo a la creación, sin pago: no cuenta como deuda), vencida (pasó la fecha)
+  // o pendiente.
+  function ocurrenciaDe(estado, r, mes, hoy) {
+    var exMonto = excepcionDe(r, mes, 'monto');
+    var exFecha = excepcionDe(r, mes, 'fecha');
+    var monto = exMonto ? exMonto.valor : importeDelMes(r, mes);
+    var fecha = exFecha ? exFecha.valor : fechaDelMes(mes, r.diaVencimiento);
+    var pagos = estado.movimientos.filter(function (m) {
+      return m.recurrenciaId === r.id && m.mesPrevisto === mes && m.estado === 'realizado';
+    });
+    var pagado = sumaMontos(pagos);
+    var situacion;
+    if (excepcionDe(r, mes, 'omitir')) situacion = 'omitida';
+    else if (pagado >= monto) situacion = 'pagada';
+    else if (pagado > 0) situacion = 'parcial';
+    else if (mes < (r.creado || r.desde)) situacion = 'anterior';
+    else if (fecha < hoy) situacion = 'vencida';
+    else situacion = 'pendiente';
+    return {
+      recurrenciaId: r.id,
+      nombre: r.nombre,
+      categoriaId: r.categoriaId,
+      cuentaId: r.cuentaId,
+      mes: mes,
+      fecha: fecha,
+      monto: monto,
+      pagado: pagado,
+      restante: Math.max(monto - pagado, 0),
+      estado: situacion,
+      pagos: pagos
+    };
+  }
+
+  // Ocurrencias de todos los pagos fijos entre dos meses ("AAAA-MM", inclusive), por fecha.
+  function ocurrencias(estado, desdeMes, hastaMes, hoy) {
+    var h = hoy || hoyISO();
+    var lista = [];
+    (estado.recurrentes || []).forEach(function (r) {
+      var inicio = r.desde > desdeMes ? r.desde : desdeMes;
+      var fin = r.hasta && r.hasta < hastaMes ? r.hasta : hastaMes;
+      var cada = r.cadaMeses || 1;
+      for (var mes = inicio; mes <= fin; mes = sumarMeses(mes, 1)) {
+        if (mesesEntre(r.desde, mes) % cada === 0) lista.push(ocurrenciaDe(estado, r, mes, h));
+      }
+    });
+    return lista.sort(porFecha);
+  }
+
+  // Lo que falta pagar de los pagos fijos (pendiente, vencida o parcial, por lo que resta) hasta
+  // 'hastaFecha', con la forma de un gasto pendiente para sumarlo a los pagos.
+  // Si ya hay un movimiento pendiente cargado para ese pago fijo y mes, no se cuenta dos veces.
+  function ocurrenciasPorPagar(estado, hoy, hastaFecha) {
+    var recs = estado.recurrentes || [];
+    if (!recs.length) return [];
+    var desde = recs.map(function (r) { return r.desde; }).sort()[0];
+    var cargadas = {};
+    estado.movimientos.forEach(function (m) {
+      if (m.estado === 'pendiente' && m.recurrenciaId) cargadas[m.recurrenciaId + '|' + m.mesPrevisto] = true;
+    });
+    return ocurrencias(estado, desde, hastaFecha.slice(0, 7), hoy)
+      .filter(function (o) {
+        return ['pendiente', 'vencida', 'parcial'].indexOf(o.estado) !== -1 &&
+          o.fecha <= hastaFecha && !cargadas[o.recurrenciaId + '|' + o.mes];
+      })
+      .map(function (o) {
+        return {
+          id: 'rec-' + o.recurrenciaId + '-' + o.mes,
+          ocurrencia: true,
+          recurrenciaId: o.recurrenciaId,
+          mesPrevisto: o.mes,
+          nombre: o.nombre,
+          situacion: o.estado,
+          tipo: 'gasto',
+          estado: 'pendiente',
+          fecha: o.fecha,
+          monto: o.restante,
+          cuentaId: o.cuentaId,
+          cuentaDestinoId: null,
+          categoriaId: o.categoriaId,
+          nota: ''
+        };
+      });
+  }
+
+  // Errores de un pago fijo (vacía si está bien).
+  function validarRecurrente(r, estado) {
+    var errores = [];
+    var cat = indexar(estado.categorias)[r.categoriaId];
+    if (!nombreValido(r.nombre)) errores.push('Poné un nombre de 1 a 40 caracteres.');
+    if (!cat || cat.tipo !== 'gasto') errores.push('Elegí una categoría de gasto.');
+    if (!indexar(estado.cuentas)[r.cuentaId]) errores.push('Elegí una cuenta.');
+    if (!(Number.isInteger(r.diaVencimiento) && r.diaVencimiento >= 1 && r.diaVencimiento <= 31)) {
+      errores.push('El día de vencimiento tiene que ser de 1 a 31.');
+    }
+    if (!(Number.isInteger(r.cadaMeses) && r.cadaMeses >= 1 && r.cadaMeses <= 12)) {
+      errores.push('Cada cuántos meses: de 1 a 12.');
+    }
+    if (!MES_VALIDO.test(String(r.desde))) errores.push('Elegí desde qué mes.');
+    if (r.hasta != null && !(MES_VALIDO.test(String(r.hasta)) && r.hasta >= r.desde)) {
+      errores.push('El mes de fin tiene que ser igual o posterior al de inicio.');
+    }
+    if (!Array.isArray(r.importes) || !r.importes.length || !r.importes.every(function (t) {
+      return t && MES_VALIDO.test(String(t.desde)) && Number.isInteger(t.monto) && t.monto > 0;
+    })) {
+      errores.push('Ingresá un monto mayor que cero.');
+    }
+    if (!Array.isArray(r.excepciones) || !r.excepciones.every(function (e) {
+      if (!e || !MES_VALIDO.test(String(e.mes)) || TIPOS_EXCEPCION.indexOf(e.tipo) === -1) return false;
+      if (e.tipo === 'monto') return Number.isInteger(e.valor) && e.valor > 0;
+      if (e.tipo === 'fecha') return esFechaISO(e.valor);
+      return true;
+    })) {
+      errores.push('Hay una excepción de mes con datos no válidos.');
+    }
+    return errores;
+  }
+
+  // Alta de un pago fijo desde un formulario: { nombre, categoriaId, cuentaId, monto, diaVencimiento,
+  // cadaMeses, desde, hasta }. 'hoy' fija el mes de creación. Devuelve la lista de errores.
+  function crearRecurrente(estado, d, hoy) {
+    var desde = String(d.desde || '');
+    var r = {
+      id: uid(),
+      nombre: String(d.nombre == null ? '' : d.nombre).trim(),
+      categoriaId: d.categoriaId || null,
+      cuentaId: d.cuentaId || null,
+      diaVencimiento: Number(d.diaVencimiento),
+      cadaMeses: d.cadaMeses ? Number(d.cadaMeses) : 1,
+      desde: desde,
+      hasta: d.hasta ? String(d.hasta) : null,
+      creado: (hoy || hoyISO()).slice(0, 7),
+      importes: [{ desde: desde, monto: parseMonto(d.monto) }],
+      excepciones: []
+    };
+    var errores = validarRecurrente(r, estado);
+    if (errores.length) return errores;
+    if (!Array.isArray(estado.recurrentes)) estado.recurrentes = [];
+    estado.recurrentes.push(r);
+    return [];
+  }
+
+  // Cambia nombre, categoría, cuenta, día o frecuencia. El importe se cambia con cambiarImporte().
+  function editarRecurrente(estado, id, d) {
+    var r = buscarRecurrente(estado, id);
+    if (!r) return ['No encontré ese pago fijo.'];
+    var copia = Object.assign({}, r, {
+      nombre: String(d.nombre == null ? '' : d.nombre).trim(),
+      categoriaId: d.categoriaId || null,
+      cuentaId: d.cuentaId || null,
+      diaVencimiento: Number(d.diaVencimiento),
+      cadaMeses: d.cadaMeses ? Number(d.cadaMeses) : 1
+    });
+    var errores = validarRecurrente(copia, estado);
+    if (errores.length) return errores;
+    Object.assign(r, copia);
+    return [];
+  }
+
+  // Nuevo importe desde un mes en adelante (los meses anteriores no cambian).
+  function cambiarImporte(estado, id, desdeMes, monto) {
+    var r = buscarRecurrente(estado, id);
+    if (!r) return ['No encontré ese pago fijo.'];
+    var n = parseMonto(monto);
+    if (!MES_VALIDO.test(String(desdeMes))) return ['Elegí desde qué mes cambia el importe.'];
+    if (desdeMes < r.desde) return ['El cambio no puede ser antes del inicio del pago fijo.'];
+    if (!(n > 0)) return ['Ingresá un monto mayor que cero.'];
+    r.importes = r.importes.filter(function (t) { return t.desde !== desdeMes; })
+      .concat([{ desde: desdeMes, monto: n }])
+      .sort(porDesde);
+    return [];
+  }
+
+  // Termina un pago fijo en un mes (el último que se paga). No borra nada.
+  function finalizarRecurrente(estado, id, hastaMes) {
+    var r = buscarRecurrente(estado, id);
+    if (!r) return ['No encontré ese pago fijo.'];
+    if (!MES_VALIDO.test(String(hastaMes))) return ['Elegí el último mes que se paga.'];
+    if (hastaMes < r.desde) return ['El último mes no puede ser antes del inicio.'];
+    r.hasta = hastaMes;
+    return [];
+  }
+
+  // Borra un pago fijo, solo si nunca tuvo pagos. Si tiene, hay que finalizarlo.
+  function borrarRecurrente(estado, id) {
+    if (!buscarRecurrente(estado, id)) return ['No encontré ese pago fijo.'];
+    if (estado.movimientos.some(function (m) { return m.recurrenciaId === id; })) {
+      return ['Tiene pagos registrados: finalizalo en vez de borrarlo.'];
+    }
+    estado.recurrentes = estado.recurrentes.filter(function (r) { return r.id !== id; });
+    return [];
+  }
+
+  // Excepción de un mes: 'omitir' (ese mes no se paga), 'monto' (otro monto) o 'fecha' (otro día).
+  // Reemplaza una excepción anterior del mismo mes y tipo.
+  function ponerExcepcion(estado, id, mes, tipo, valor) {
+    var r = buscarRecurrente(estado, id);
+    if (!r) return ['No encontré ese pago fijo.'];
+    if (!MES_VALIDO.test(String(mes))) return ['El mes no es válido.'];
+    if (TIPOS_EXCEPCION.indexOf(tipo) === -1) return ['Ese cambio no existe.'];
+    var e = { mes: mes, tipo: tipo, valor: null };
+    if (tipo === 'monto') {
+      e.valor = parseMonto(valor);
+      if (!(e.valor > 0)) return ['Ingresá un monto mayor que cero.'];
+    } else if (tipo === 'fecha') {
+      if (!esFechaISO(valor)) return ['La fecha no es válida.'];
+      e.valor = valor;
+    }
+    r.excepciones = (r.excepciones || []).filter(function (x) { return !(x.mes === mes && x.tipo === tipo); });
+    r.excepciones.push(e);
+    return [];
+  }
+
+  function quitarExcepcion(estado, id, mes, tipo) {
+    var r = buscarRecurrente(estado, id);
+    if (!r) return ['No encontré ese pago fijo.'];
+    var antes = (r.excepciones || []).length;
+    r.excepciones = (r.excepciones || []).filter(function (x) { return !(x.mes === mes && x.tipo === tipo); });
+    return r.excepciones.length < antes ? [] : ['No había ese cambio en ese mes.'];
+  }
+
+  // Registra el pago de un mes de un pago fijo: un gasto realizado con recurrenciaId, mesPrevisto y
+  // fechaVencimiento. El monto, si no se indica, es lo que falta pagar de ese mes.
+  function pagarOcurrencia(estado, id, mes, fechaPago, monto) {
+    var r = buscarRecurrente(estado, id);
+    if (!r) return ['No encontré ese pago fijo.'];
+    if (!MES_VALIDO.test(String(mes))) return ['El mes no es válido.'];
+    var o = ocurrenciaDe(estado, r, mes, hoyISO());
+    if (o.estado === 'pagada') return ['Ese mes ya está pagado.'];
+    var m = crearMovimiento({
+      tipo: 'gasto',
+      fecha: fechaPago || hoyISO(),
+      monto: monto != null && monto !== '' ? monto : o.restante,
+      estado: 'realizado',
+      cuentaId: r.cuentaId,
+      categoriaId: r.categoriaId,
+      nota: r.nombre
+    });
+    m.recurrenciaId = r.id;
+    m.mesPrevisto = mes;
+    m.fechaVencimiento = o.fecha;
+    var errores = validarMovimiento(m, estado);
+    if (errores.length) return errores;
+    estado.movimientos.push(m);
+    return [];
+  }
+
+  // ---------- Mejoras chicas ----------
+
+  // Renombra una cuenta o una categoría. Los movimientos guardan el id, así que no se tocan.
+  function renombrar(estado, coleccion, id, nombre) {
+    if (coleccion !== 'cuentas' && coleccion !== 'categorias') return ['No se puede renombrar eso.'];
+    var lista = estado[coleccion];
+    var item = indexar(lista)[id];
+    if (!item) return ['No encontré lo que querés renombrar.'];
+    var t = String(nombre == null ? '' : nombre).trim();
+    if (!nombreValido(t)) return ['Poné un nombre de 1 a 40 caracteres.'];
+    var repetido = lista.some(function (x) {
+      return x.id !== id && x.nombre.toLowerCase() === t.toLowerCase() &&
+        (coleccion === 'cuentas' || x.tipo === item.tipo);
+    });
+    if (repetido) return ['Ya existe ' + (coleccion === 'cuentas' ? 'una cuenta' : 'una categoría') + ' con ese nombre.'];
+    item.nombre = t;
+    return [];
+  }
+
+  // Cambia el texto de una nota. Mismas reglas que al crearla.
+  function editarNota(estado, id, texto) {
+    var n = indexar(estado.notas || [])[id];
+    if (!n) return ['No encontré esa nota.'];
+    var t = String(texto == null ? '' : texto).trim();
+    if (!t) return ['Escribí algo para anotar.'];
+    if (t.length > 300) return ['La nota es demasiado larga (máximo 300 caracteres).'];
+    n.texto = t;
+    return [];
+  }
+
+  // Notas de hoy a 'dias' días (7 por defecto), por fecha.
+  function notasProximas(estado, hoy, dias) {
+    var limite = sumarDias(hoy, dias || 7);
+    return (estado.notas || [])
+      .filter(function (n) { return n.fecha >= hoy && n.fecha <= limite; })
+      .sort(porFecha);
+  }
+
+  // Transferencias pendientes, por fecha.
+  function transferenciasPendientes(estado) {
+    return estado.movimientos
+      .filter(function (m) { return m.tipo === 'transferencia' && m.estado === 'pendiente'; })
+      .sort(porFecha);
   }
 
   // ---------- Calendario ----------
@@ -710,6 +1115,11 @@
     (estado.notas || []).forEach(function (n) {
       (notas[n.fecha] = notas[n.fecha] || []).push(n);
     });
+    var mesTexto = anio + '-' + pad2(mes);
+    var ocur = {};
+    ocurrencias(estado, mesTexto, mesTexto, hoy).forEach(function (o) {
+      if (o.estado !== 'anterior') (ocur[o.fecha] = ocur[o.fecha] || []).push(o);
+    });
 
     var celdas = [];
     for (var i = 0; i < sangria; i++) celdas.push(null);
@@ -721,7 +1131,8 @@
         esHoy: fecha === hoy,
         feriado: feriados[fecha] || null,
         movimientos: movs[fecha] || [],
-        notas: notas[fecha] || []
+        notas: notas[fecha] || [],
+        ocurrencias: ocur[fecha] || []
       });
     }
     while (celdas.length % 7 !== 0) celdas.push(null);
@@ -751,8 +1162,25 @@
   function completarEstado(datos) {
     datos.categorias = datos.categorias.map(function (c) {
       var base = c && typeof c === 'object' ? c : {};
-      return Object.assign({}, base, { presupuesto: Number(base.presupuesto) || 0 });
+      var tramos = Array.isArray(base.presupuestos)
+        ? base.presupuestos.filter(function (p) {
+            return p && MES_VALIDO.test(String(p.desde)) && Number.isInteger(p.monto) && p.monto >= 0;
+          }).sort(porDesde)
+        : [];
+      return Object.assign({}, base, { presupuestos: tramos });
     });
+    datos.recurrentes = Array.isArray(datos.recurrentes)
+      ? datos.recurrentes.map(function (r) {
+          if (!r || typeof r !== 'object') return r;
+          return Object.assign({}, r, {
+            cadaMeses: r.cadaMeses == null ? 1 : r.cadaMeses,
+            hasta: r.hasta || null,
+            creado: MES_VALIDO.test(String(r.creado)) ? r.creado : r.desde,
+            importes: Array.isArray(r.importes) ? r.importes.slice().sort(porDesde) : [],
+            excepciones: Array.isArray(r.excepciones) ? r.excepciones : []
+          });
+        })
+      : [];
     datos.notas = Array.isArray(datos.notas)
       ? datos.notas.filter(function (n) {
           return n && esFechaISO(n.fecha) && typeof n.texto === 'string' && n.texto.trim() !== '';
@@ -765,13 +1193,28 @@
   // Lleva un estado o respaldo a la versión actual de los datos, paso a paso.
   // Cada cambio de formato agrega un paso aquí y sube VERSION_DATOS. Lanza error si el dato
   // viene de una versión más nueva que esta app, para no tocar datos que no entiende.
-  function migrar(datos) {
+  // 'hoy' (opcional) fija el mes desde el que vale el presupuesto migrado.
+  function migrar(datos, hoy) {
     var v = Number(datos.version) || 0; // los respaldos viejos no tenían versión
     if (v > VERSION_DATOS) {
       throw new Error('Este respaldo es de una versión más nueva de la app. Actualizá la app para abrirlo.');
     }
     // v 0 → 1: sin cambios de formato (solo faltan campos que completarEstado agrega).
-    // Para un cambio futuro: if (v < 2) { ...transformar...; v = 2; }
+    // v 1 → 2: el presupuesto único pasa a ser un tramo que vale desde el mes de la migración,
+    // y se agrega la lista de pagos fijos.
+    if (v < 2) {
+      var mesActual = (hoy || hoyISO()).slice(0, 7);
+      datos.categorias = datos.categorias.map(function (c) {
+        if (!c || typeof c !== 'object') return c;
+        var n = Object.assign({}, c);
+        var monto = Math.round(Number(n.presupuesto) || 0);
+        delete n.presupuesto;
+        n.presupuestos = monto > 0 ? [{ desde: mesActual, monto: monto }] : [];
+        return n;
+      });
+      if (!Array.isArray(datos.recurrentes)) datos.recurrentes = [];
+      v = 2;
+    }
     datos.version = VERSION_DATOS;
     return completarEstado(datos);
   }
@@ -805,6 +1248,16 @@
     revisarIds(datos.categorias, 'categorías');
     revisarIds(datos.movimientos, 'movimientos');
     revisarIds(datos.notas, 'notas');
+    revisarIds(datos.recurrentes, 'pagos fijos');
+    datos.recurrentes.forEach(function (r) {
+      if (validarRecurrente(r, datos).length) {
+        throw new Error('Hay un pago fijo con datos no válidos. No se importó nada.');
+      }
+    });
+    var idsRecurrentes = indexar(datos.recurrentes);
+    if (datos.movimientos.some(function (m) { return m && m.recurrenciaId != null && !idsRecurrentes[m.recurrenciaId]; })) {
+      throw new Error('Hay pagos de un pago fijo que no existe. No se importó nada.');
+    }
     datos.cuentas.concat(datos.categorias).forEach(function (x) {
       if (!nombreValido(x.nombre)) {
         throw new Error('Hay un nombre de cuenta o categoría vacío o de más de 40 caracteres. No se importó nada.');
@@ -864,6 +1317,25 @@
     exportarCSV: exportarCSV,
     exportarJSON: exportarJSON,
     exportarICS: exportarICS,
+    presupuestoVigente: presupuestoVigente,
+    fijarPresupuesto: fijarPresupuesto,
+    marcarPagado: marcarPagado,
+    sumarMeses: sumarMeses,
+    ocurrencias: ocurrencias,
+    ocurrenciasPorPagar: ocurrenciasPorPagar,
+    crearRecurrente: crearRecurrente,
+    editarRecurrente: editarRecurrente,
+    cambiarImporte: cambiarImporte,
+    finalizarRecurrente: finalizarRecurrente,
+    borrarRecurrente: borrarRecurrente,
+    ponerExcepcion: ponerExcepcion,
+    quitarExcepcion: quitarExcepcion,
+    pagarOcurrencia: pagarOcurrencia,
+    importeDelMes: importeDelMes,
+    renombrar: renombrar,
+    editarNota: editarNota,
+    notasProximas: notasProximas,
+    transferenciasPendientes: transferenciasPendientes,
     recordatorioRespaldo: recordatorioRespaldo,
     diasEntre: diasEntre,
     importarJSON: importarJSON,

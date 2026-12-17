@@ -17,7 +17,14 @@
  * @property {string} nombre - De 1 a 40 caracteres.
  * @property {'gasto'|'ingreso'} tipo
  * @property {'personal'|'proyecta'} area
- * @property {number} [presupuesto] - Presupuesto mensual. 0 o ausente = sin límite.
+ * @property {TramoPresupuesto[]} presupuestos - Presupuesto mensual por vigencia (vacío = sin límite).
+ */
+
+/**
+ * Tramo de presupuesto: vale desde ese mes hasta el próximo tramo. Monto 0 = sin límite.
+ * @typedef {Object} TramoPresupuesto
+ * @property {string} desde - AAAA-MM.
+ * @property {number} monto - Entero, 0 o más.
  */
 
 /**
@@ -32,6 +39,25 @@
  * @property {string|null} cuentaDestinoId - Solo en transferencias.
  * @property {string|null} categoriaId - Solo en gastos e ingresos.
  * @property {string} nota - Máximo 200 caracteres.
+ * @property {string} [recurrenciaId] - Si es el pago de un pago fijo.
+ * @property {string} [mesPrevisto] - AAAA-MM: el mes del pago fijo al que corresponde.
+ * @property {string} [fechaVencimiento] - AAAA-MM-DD: cuándo vencía (se guarda al marcar "Pagado").
+ */
+
+/**
+ * Pago fijo recurrente. Las ocurrencias de cada mes se calculan, no se guardan.
+ * @typedef {Object} Recurrente
+ * @property {string} id
+ * @property {string} nombre - De 1 a 40 caracteres.
+ * @property {string} categoriaId - Categoría de gasto.
+ * @property {string} cuentaId
+ * @property {number} diaVencimiento - 1 a 31. En meses más cortos, el último día.
+ * @property {number} cadaMeses - 1 a 12 (1 = todos los meses).
+ * @property {string} desde - AAAA-MM.
+ * @property {string|null} hasta - AAAA-MM o null si no termina.
+ * @property {string} creado - AAAA-MM: mes de alta. Antes de este mes no hay vencidas.
+ * @property {{desde: string, monto: number}[]} importes - Importe por vigencia.
+ * @property {{mes: string, tipo: 'omitir'|'monto'|'fecha', valor: (number|string|null)}[]} excepciones
  */
 
 /**
@@ -59,6 +85,7 @@
  * @property {Movimiento[]} movimientos
  * @property {Nota[]} notas
  * @property {AjusteFeriado[]} feriadosAjustes
+ * @property {Recurrente[]} recurrentes - Pagos fijos (desde la versión 2).
  */
 
 export {};

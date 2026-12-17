@@ -47,8 +47,9 @@ test('2. un pendiente marcado como "Pagado" pasa a realizado sin duplicarse', as
   await page.goto('/');
   await cargarGasto(page, '30000', { pendiente: true });
   await irA(page, 'inicio');
-  await page.locator('[data-accion="marcar"]').first().click();
-  await expect(page.locator('.aviso')).toContainText('marcado como realizado');
+  await page.locator('[data-accion="pagar"]').first().click();
+  await page.locator('form[data-form="pagar"] button[type="submit"]').click();
+  await expect(page.locator('.aviso')).toContainText('Pagado: ₲ 30.000');
 
   await irA(page, 'movimientos');
   await expect(page.locator('#lista-movimientos li')).toHaveCount(1);
@@ -257,4 +258,102 @@ test('14. vencimientos al calendario: el .ics trae el pago pendiente', async ({ 
   expect(ics).toContain('SUMMARY:Pagar: Supermercado ₲ 45.000');
   expect(ics).toContain('TRIGGER:-PT15H');
   await expect(page.locator('.aviso')).toContainText('con 1 pago');
+});
+
+test('15. pago fijo: se agrega en Ajustes, aparece en Inicio y se paga con fecha y monto', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 17, 12, 0));
+  await page.goto('/');
+  await irA(page, 'ajustes');
+  const form = page.locator('form[data-form="rec-nuevo"]');
+  await form.locator('[name="nombre"]').fill('Alquiler depto');
+  await form.locator('[name="monto"]').fill('1500000');
+  await form.locator('select[name="categoriaId"]').selectOption({ label: 'Alquiler' });
+  await form.locator('select[name="cuentaId"]').selectOption({ label: 'Itaú' });
+  await form.locator('[name="dia"]').fill('20');
+  await form.locator('button[type="submit"]').click();
+  await expect(page.locator('.aviso')).toContainText('Pago fijo agregado');
+  await expect(page.locator('#contenido')).toContainText('₲ 1.500.000 · día 20 · todos los meses');
+
+  await irA(page, 'inicio');
+  const fila = page.locator('li', { hasText: 'Alquiler depto' });
+  await expect(fila).toContainText('vence en 3 días');
+  await fila.locator('[data-accion="pagar"]').click();
+  const pago = page.locator('form[data-form="pagar"]');
+  await pago.locator('[name="fecha"]').fill('2026-12-16');
+  await pago.locator('[name="monto"]').fill('1000000');
+  await pago.locator('button[type="submit"]').click();
+  await expect(page.locator('.aviso')).toContainText('Pagado: ₲ 1.000.000 el 16/12');
+  // Pago parcial: queda lo que falta.
+  await expect(page.locator('li', { hasText: 'Alquiler depto' })).toContainText('500.000');
+  await expect(page.locator('li', { hasText: 'Alquiler depto' })).toContainText('falta');
+
+  const datos = await datosGuardados(page);
+  expect(datos.version).toBe(2);
+  expect(datos.movimientos[0]).toMatchObject({ estado: 'realizado', fecha: '2026-12-16', mesPrevisto: '2026-12', fechaVencimiento: '2026-12-20', monto: 1000000 });
+
+  // "Este mes es otro monto" desde el menú de la ocurrencia.
+  await page.locator('li', { hasText: 'Alquiler depto' }).locator('[data-accion="menu-ocurrencia"]').click();
+  await page.locator('form[data-form="monto-mes"] [name="monto"]').fill('1000000');
+  await page.locator('form[data-form="monto-mes"] button[type="submit"]').click();
+  await expect(page.locator('.aviso')).toContainText('el monto es ₲ 1.000.000');
+  // Con el pago de 1.000.000 ya alcanza: diciembre queda pagado y no aparece más.
+  await expect(page.locator('li', { hasText: 'Alquiler depto' })).toHaveCount(0);
+});
+
+test('16. "Pagado" con otra fecha guarda el vencimiento y la lista lo muestra', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 17, 12, 0));
+  await page.goto('/');
+  await irA(page, 'cargar');
+  await page.locator('#monto').fill('80000');
+  await page.locator('select[name="cuentaId"]').selectOption({ label: 'Banco Continental' });
+  await page.locator('select[name="categoriaId"]').selectOption({ label: 'Internet' });
+  await page.locator('[name="fecha"]').fill('2026-12-10');
+  await page.locator('button[data-estado="pendiente"]').click();
+  await page.locator('button[form="form-mov"]').click();
+
+  await irA(page, 'movimientos');
+  await page.locator('#lista-movimientos [data-accion="pagar"]').click();
+  await page.locator('form[data-form="pagar"] [name="fecha"]').fill('2026-12-15');
+  await page.locator('form[data-form="pagar"] button[type="submit"]').click();
+  await expect(page.locator('#lista-movimientos')).toContainText('Pagado el 15/12, vencía el 10/12');
+  const datos = await datosGuardados(page);
+  expect(datos.movimientos[0]).toMatchObject({ estado: 'realizado', fecha: '2026-12-15', fechaVencimiento: '2026-12-10' });
+});
+
+test('17. renombrar una cuenta, editar una nota y ver notas próximas y transferencias pendientes en Inicio', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 17, 12, 0));
+  await page.goto('/');
+  await irA(page, 'cuentas');
+  await page.locator('li', { hasText: 'Zeta Banco' }).locator('[data-accion="renombrar"]').click();
+  await page.locator('form[data-form="renombrar"] [name="nombre"]').fill('Banco Zeta');
+  await page.locator('form[data-form="renombrar"] button[type="submit"]').click();
+  await expect(page.locator('#contenido')).toContainText('Banco Zeta');
+
+  await irA(page, 'movimientos');
+  await page.locator('[data-vista="calendario"]').click();
+  await page.locator('button[data-accion="cal-dia"][data-fecha="2026-12-19"]').click();
+  await page.locator('form[data-form="nota"] [name="texto"]').fill('Pagar contadora');
+  await page.locator('form[data-form="nota"] button[type="submit"]').click();
+  await page.locator('[data-accion="editar-nota"]').click();
+  await page.locator('form[data-form="editar-nota"] [name="texto"]').fill('Pagar a la contadora');
+  await page.locator('form[data-form="editar-nota"] button[type="submit"]').click();
+  await expect(page.locator('.texto-nota')).toHaveText('Pagar a la contadora');
+
+  await irA(page, 'cargar');
+  await page.locator('button[data-tipo="transferencia"]').click();
+  await page.locator('#monto').fill('200000');
+  await page.locator('select[name="cuentaId"]').selectOption({ label: 'Banco Continental' });
+  await page.locator('select[name="cuentaDestinoId"]').selectOption({ label: 'Efectivo' });
+  await page.locator('button[data-estado="pendiente"]').click();
+  await page.locator('button[form="form-mov"]').click();
+
+  await irA(page, 'inicio');
+  await expect(page.locator('#contenido')).toContainText('Notas de los próximos días');
+  await expect(page.locator('#contenido')).toContainText('Pagar a la contadora');
+  const trans = page.locator('li', { hasText: 'Banco Continental → Efectivo' });
+  await expect(trans).toContainText('200.000');
+  await trans.locator('[data-accion="pagar"]').click();
+  await page.locator('form[data-form="pagar"] button[type="submit"]').click();
+  await expect(page.locator('.aviso')).toContainText('Hecha: ₲ 200.000');
+  await expect(page.locator('#contenido')).not.toContainText('Transferencias pendientes');
 });

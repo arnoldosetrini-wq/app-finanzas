@@ -13,18 +13,20 @@
     var filas = S.estado.cuentas.map(function (c) {
       var saldoActual = A.buscar(r.cuentas, c.id).saldo;
       var enUso = L.cuentaEnUso(S.estado, c.id);
+      var renombrando = S.renombrando === 'cuentas|' + c.id;
       return '<li class="fila-cuenta">' +
         '<div class="izq">' +
-          '<div class="titulo">' + esc(c.nombre) + (c.ahorro ? ' <span class="chip">ahorro</span>' : '') + '</div>' +
+          '<div class="titulo">' + (renombrando ? A.formRenombrar('cuentas', c) : esc(c.nombre) + (c.ahorro ? ' <span class="chip">ahorro</span>' : '')) + '</div>' +
           '<div class="sub">Saldo actual ' + fmt(saldoActual) + '</div>' +
           '<form class="inline" data-form="saldo" data-id="' + c.id + '">' +
             '<span class="sub">Saldo inicial</span>' +
             '<input class="dinero chico" name="saldo" inputmode="numeric" value="' + L.formatearNumero(c.saldoInicial) + '">' +
             '<button class="mini" type="submit">OK</button>' +
           '</form>' +
-        '</div>' +
-        '<div class="derecha">' +
-          (enUso ? '' : '<button class="mini peligro" data-accion="borrar-cuenta" data-id="' + c.id + '">Eliminar</button>') +
+          // Renombrar y Eliminar van abajo, así el saldo inicial tiene todo el ancho.
+          (renombrando ? '' : '<div class="acciones inicio">' + A.botonRenombrar('cuentas', c) +
+            (enUso ? '' : '<button class="mini peligro" data-accion="borrar-cuenta" data-id="' + c.id + '">Eliminar</button>') +
+          '</div>') +
         '</div>' +
       '</li>';
     }).join('');

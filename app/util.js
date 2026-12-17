@@ -112,7 +112,38 @@
     return new Date(2000, mes - 1, 1).toLocaleDateString('es-PY', { month: 'long' });
   }
 
+  // "ene. 2027" para un mes AAAA-MM.
+  function mesCorto(mes) {
+    return new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)) - 1, 1)
+      .toLocaleDateString('es-PY', { month: 'short', year: 'numeric' });
+  }
+
+  // Palabra del botón para cerrar un pendiente, según el tipo de movimiento.
+  function palabraPago(tipo) {
+    return tipo === 'ingreso' ? 'Cobrado' : (tipo === 'transferencia' ? 'Hecha' : 'Pagado');
+  }
+
+  // Botón que abre el formulario de pago (con fecha) de un pendiente o de un pago fijo.
+  function botonPagar(clave, tipo) {
+    return '<button class="mini" type="button" data-accion="pagar" data-clave="' + esc(clave) + '">' + palabraPago(tipo) + '</button>';
+  }
+
+  // Formulario de pago: fecha (hoy por defecto) y, en los pagos fijos, el monto (para pagos parciales).
+  function formPago(clave, tipo, monto) {
+    var conMonto = monto != null;
+    return '<form class="inline pago" data-form="pagar" data-clave="' + esc(clave) + '">' +
+      '<label class="sub">' + palabraPago(tipo) + ' el <input type="date" name="fecha" value="' + window.Logica.hoyISO() + '"></label>' +
+      (conMonto ? '<label class="sub">Monto <input class="dinero chico" name="monto" inputmode="numeric" value="' + window.Logica.formatearNumero(monto) + '"></label>' : '') +
+      '<button class="mini" type="submit">Confirmar</button>' +
+      '<button class="mini" type="button" data-accion="cancelar-pago">Cancelar</button>' +
+    '</form>';
+  }
+
   A.esc = esc;
+  A.mesCorto = mesCorto;
+  A.palabraPago = palabraPago;
+  A.botonPagar = botonPagar;
+  A.formPago = formPago;
   A.fmt = fmt;
   A.signado = signado;
   A.signadoNeto = signadoNeto;

@@ -35,6 +35,11 @@
     anioFeriados: Number(hoyInicial.slice(0, 4)),
     ultimoGuardado: null,    // texto del último estado que sí se grabó
     copiaDanadaFallo: false, // true si lo guardado está dañado y no se pudo copiar
+    pagando: null,           // fila con el formulario de pago abierto: "mov|<id>" o "rec|<pago fijo>|<mes>"
+    menuOcurrencia: null,    // "<pago fijo>|<mes>" con el menú "Este mes no se paga / otro monto" abierto
+    renombrando: null,       // "cuentas|<id>" o "categorias|<id>" con el formulario de renombrar abierto
+    editandoNota: null,      // id de la nota que se está editando
+    recAccion: null,         // { id, que: 'editar' | 'importe' | 'finalizar' } en Pagos fijos
     importacionCifrada: null, // { nombre, texto } de un respaldo cifrado que espera la contraseña
     persistente: null,       // true/false según el navegador proteja los datos; null si no se sabe
     bloqueo: null            // texto si lo guardado es de una versión más nueva: no se muestra ni se guarda nada

@@ -11,9 +11,110 @@
     return '<form class="inline" data-form="presupuesto" data-id="' + c.id + '">' +
       '<span class="sub">Presupuesto/mes</span>' +
       '<input class="dinero chico" name="presupuesto" inputmode="numeric" placeholder="sin límite" value="' +
-        (c.presupuesto ? L.formatearNumero(c.presupuesto) : '') + '">' +
+        (L.presupuestoVigente(c, L.hoyISO().slice(0, 7)) ? L.formatearNumero(L.presupuestoVigente(c, L.hoyISO().slice(0, 7))) : '') + '">' +
       '<button class="mini" type="submit">OK</button>' +
     '</form>';
+  }
+
+  // Formulario en línea para renombrar una cuenta o categoría ("cuentas|<id>" o "categorias|<id>").
+  function formRenombrar(coleccion, item) {
+    return '<form class="inline" data-form="renombrar" data-coleccion="' + coleccion + '" data-id="' + item.id + '">' +
+      '<input type="text" name="nombre" maxlength="40" value="' + esc(item.nombre) + '" aria-label="Nombre nuevo">' +
+      '<button class="mini" type="submit">Guardar</button>' +
+      '<button class="mini" type="button" data-accion="cancelar-renombrar">Cancelar</button>' +
+    '</form>';
+  }
+
+  function botonRenombrar(coleccion, item) {
+    return '<button class="mini" type="button" data-accion="renombrar" data-clave="' + coleccion + '|' + item.id + '">Renombrar</button>';
+  }
+
+  // ---------- Pagos fijos ----------
+
+  function opciones(lista, seleccionada, vacio) {
+    var hay = lista.some(function (x) { return x.id === seleccionada; });
+    return '<option value="" disabled' + (hay ? '' : ' selected') + '>' + vacio + '</option>' +
+      lista.map(function (x) {
+        return '<option value="' + x.id + '"' + (x.id === seleccionada ? ' selected' : '') + '>' + esc(x.nombre) + '</option>';
+      }).join('');
+  }
+
+  function opcionesCada(valor) {
+    return [[1, 'Todos los meses'], [2, 'Cada 2 meses'], [3, 'Cada 3 meses'], [6, 'Cada 6 meses'], [12, 'Una vez por año']]
+      .map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === valor ? ' selected' : '') + '>' + o[1] + '</option>'; })
+      .join('');
+  }
+
+  // Campos comunes de alta y edición de un pago fijo.
+  function camposRecurrente(r, conMontoYDesde) {
+    var gastos = S.estado.categorias.filter(function (c) { return c.tipo === 'gasto'; });
+    var mesActual = L.hoyISO().slice(0, 7);
+    return '<label class="campo">Nombre<input type="text" name="nombre" maxlength="40" value="' + esc(r ? r.nombre : '') + '" placeholder="Ej.: Alquiler, cuota del préstamo"></label>' +
+      (conMontoYDesde ? '<label class="campo">Monto (₲)<input type="text" name="monto" class="dinero" inputmode="numeric"></label>' : '') +
+      '<label class="campo">Categoría<select name="categoriaId">' + opciones(gastos, r ? r.categoriaId : '', 'Elegí una categoría') + '</select></label>' +
+      '<label class="campo">Cuenta<select name="cuentaId">' + opciones(S.estado.cuentas, r ? r.cuentaId : '', 'Elegí una cuenta') + '</select></label>' +
+      '<label class="campo">Día de vencimiento (1 a 31)<input type="number" name="dia" min="1" max="31" inputmode="numeric" value="' + (r ? r.diaVencimiento : '') + '"></label>' +
+      '<label class="campo">Frecuencia<select name="cada">' + opcionesCada(r ? r.cadaMeses : 1) + '</select></label>' +
+      (conMontoYDesde ? '<label class="campo">Desde el mes<input type="month" name="desde" value="' + mesActual + '"></label>' : '');
+  }
+
+  function textoExcepcion(e) {
+    if (e.tipo === 'omitir') return 'no se paga';
+    if (e.tipo === 'monto') return 'monto ' + fmt(e.valor);
+    return 'vence el ' + A.fechaCorta(e.valor);
+  }
+
+  function vistaPagosFijos() {
+    var mesActual = L.hoyISO().slice(0, 7);
+    var lista = (S.estado.recurrentes || []).map(function (r) {
+      var activo = !r.hasta || r.hasta >= mesActual;
+      var conPagos = S.estado.movimientos.some(function (m) { return m.recurrenciaId === r.id; });
+      var frecuencia = r.cadaMeses === 1 ? 'todos los meses' : (r.cadaMeses === 12 ? 'una vez por año' : 'cada ' + r.cadaMeses + ' meses');
+      var accion = S.recAccion && S.recAccion.id === r.id ? S.recAccion.que : null;
+      var form = '';
+      if (accion === 'editar') {
+        form = '<form class="formulario" data-form="rec-editar" data-id="' + r.id + '">' + camposRecurrente(r, false) +
+          '<button class="principal" type="submit">Guardar cambios</button></form>';
+      } else if (accion === 'importe') {
+        form = '<form class="formulario" data-form="rec-importe" data-id="' + r.id + '">' +
+          '<label class="campo">Nuevo monto (₲)<input type="text" name="monto" class="dinero" inputmode="numeric"></label>' +
+          '<label class="campo">Desde el mes<input type="month" name="desde" value="' + (mesActual > r.desde ? mesActual : r.desde) + '"></label>' +
+          '<p class="ayuda">Los meses anteriores conservan el monto que tenían.</p>' +
+          '<button class="principal" type="submit">Cambiar importe</button></form>';
+      } else if (accion === 'finalizar') {
+        form = '<form class="formulario" data-form="rec-finalizar" data-id="' + r.id + '">' +
+          '<label class="campo">Último mes que se paga<input type="month" name="hasta" value="' + (mesActual > r.desde ? mesActual : r.desde) + '"></label>' +
+          '<p class="ayuda">No se borra nada: los pagos hechos quedan guardados.</p>' +
+          '<button class="principal" type="submit">Finalizar</button></form>';
+      }
+      var excepciones = (r.excepciones || []).slice().sort(function (a, b) { return a.mes < b.mes ? -1 : 1; }).map(function (e) {
+        return '<div class="sub">' + esc(A.mesCorto(e.mes)) + ': ' + textoExcepcion(e) +
+          ' <button class="mini" type="button" data-accion="quitar-excepcion" data-id="' + r.id + '" data-mes="' + e.mes + '" data-que="' + e.tipo + '">Quitar</button></div>';
+      }).join('');
+      return '<li class="fila-cuenta">' +
+        '<div class="izq">' +
+          '<div class="titulo">' + esc(r.nombre) + (activo ? '' : ' <span class="chip">finalizado</span>') + '</div>' +
+          '<div class="sub">' + fmt(L.importeDelMes(r, mesActual)) + ' · día ' + r.diaVencimiento + ' · ' + frecuencia + '</div>' +
+          '<div class="sub">' + esc(A.nombreCategoria(r.categoriaId)) + ' · ' + esc(A.nombreCuenta(r.cuentaId)) + ' · desde ' + esc(A.mesCorto(r.desde)) +
+            (r.hasta ? ' hasta ' + esc(A.mesCorto(r.hasta)) : '') + '</div>' +
+          excepciones +
+          '<div class="acciones inicio">' +
+            '<button class="mini" type="button" data-accion="rec-accion" data-id="' + r.id + '" data-que="editar">Editar</button>' +
+            '<button class="mini" type="button" data-accion="rec-accion" data-id="' + r.id + '" data-que="importe">Cambiar importe</button>' +
+            (activo ? '<button class="mini" type="button" data-accion="rec-accion" data-id="' + r.id + '" data-que="finalizar">Finalizar</button>' : '') +
+            (conPagos ? '' : '<button class="mini peligro" type="button" data-accion="rec-borrar" data-id="' + r.id + '">Borrar</button>') +
+          '</div>' +
+          form +
+        '</div>' +
+      '</li>';
+    }).join('');
+    return '<h2>Pagos fijos</h2>' +
+      '<p class="ayuda">Alquiler, cuotas, servicios: se cargan una vez y aparecen solos cada mes en Próximos pagos y en el calendario.</p>' +
+      (lista ? '<ul class="lista">' + lista + '</ul>' : '<p class="vacio">Todavía no hay pagos fijos.</p>') +
+      '<h2>Nuevo pago fijo</h2>' +
+      '<form class="formulario" data-form="rec-nuevo" autocomplete="off">' + camposRecurrente(null, true) +
+        '<button class="principal" type="submit">Agregar pago fijo</button>' +
+      '</form>';
   }
 
   // ---------- Feriados ----------
@@ -79,19 +180,21 @@
         .map(function (c) {
           var enUso = L.categoriaEnUso(S.estado, c.id);
           var area = c.area === 'proyecta' ? 'PROYECTA' : 'Personal';
+          var renombrando = S.renombrando === 'categorias|' + c.id;
           return '<li class="fila-cuenta">' +
-            '<div class="izq"><div class="titulo">' + esc(c.nombre) + '</div>' +
+            '<div class="izq"><div class="titulo">' + (renombrando ? formRenombrar('categorias', c) : esc(c.nombre)) + '</div>' +
               '<div class="sub">' + area + (enUso ? ' · en uso' : '') + '</div>' +
-              (c.tipo === 'gasto' ? presupuestoForm(c) : '') + '</div>' +
-            '<div class="derecha">' +
-              (enUso ? '' : '<button class="mini peligro" data-accion="borrar-categoria" data-id="' + c.id + '">Eliminar</button>') +
-            '</div>' +
+              (c.tipo === 'gasto' ? presupuestoForm(c) : '') +
+              (renombrando ? '' : '<div class="acciones inicio">' + botonRenombrar('categorias', c) +
+                (enUso ? '' : '<button class="mini peligro" data-accion="borrar-categoria" data-id="' + c.id + '">Eliminar</button>') +
+              '</div>') + '</div>' +
           '</li>';
         }).join('');
       return '<h2>' + s.titulo + '</h2><ul class="lista">' + filas + '</ul>';
     }).join('');
 
-    return categorias +
+    return vistaPagosFijos() +
+      categorias +
 
       '<h2>Nueva categoría</h2>' +
       '<form class="formulario" data-form="categoria">' +
@@ -177,4 +280,6 @@
   A.vistaAjustes = vistaAjustes;
   A.vistaFeriados = vistaFeriados;
   A.presupuestoForm = presupuestoForm;
+  A.formRenombrar = formRenombrar;
+  A.botonRenombrar = botonRenombrar;
 })();

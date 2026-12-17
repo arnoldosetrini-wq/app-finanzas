@@ -23,7 +23,8 @@
     var puntos = [];
     if (c.movimientos.some(function (m) { return m.tipo === 'gasto' && m.estado === 'realizado'; })) puntos.push('gasto');
     if (c.movimientos.some(function (m) { return m.tipo === 'ingreso' && m.estado === 'realizado'; })) puntos.push('ingreso');
-    if (c.movimientos.some(function (m) { return m.estado === 'pendiente'; })) puntos.push('pend');
+    var porPagar = c.ocurrencias.some(function (o) { return ['pendiente', 'vencida', 'parcial'].indexOf(o.estado) !== -1; });
+    if (porPagar || c.movimientos.some(function (m) { return m.estado === 'pendiente'; })) puntos.push('pend');
     if (c.feriado) puntos.push('feriado');
     if (c.notas.length) puntos.push('nota');
     return '<button class="' + clases.join(' ') + '" data-accion="cal-dia" data-fecha="' + c.fecha + '"' +
@@ -38,6 +39,21 @@
     var feriado = feriadoDe(fecha);
     var movs = S.estado.movimientos.filter(function (m) { return m.fecha === fecha; });
     var notas = (S.estado.notas || []).filter(function (n) { return n.fecha === fecha; });
+    var mes = fecha.slice(0, 7);
+    var fijos = L.ocurrencias(S.estado, mes, mes, hoy).filter(function (o) { return o.fecha === fecha && o.estado !== 'anterior'; });
+    var etiquetas = { pendiente: 'pendiente', vencida: 'vencida', parcial: 'pago parcial', pagada: 'pagada', omitida: 'este mes no se paga' };
+    var listaFijos = fijos.length
+      ? '<div class="sub-titulo">Pagos fijos</div><ul class="lista">' + fijos.map(function (o) {
+          var clave = 'rec|' + o.recurrenciaId + '|' + o.mes;
+          var porPagar = ['pendiente', 'vencida', 'parcial'].indexOf(o.estado) !== -1;
+          return '<li class="' + (porPagar ? 'pend' : '') + '"><div class="fila-mov"><div class="izq">' +
+              '<div class="titulo">' + esc(o.nombre) + ' <span class="chip">' + etiquetas[o.estado] + '</span></div>' +
+              '<div class="sub">' + esc(A.nombreCuenta(o.cuentaId)) + (o.pagado ? ' · pagado ' + A.fmt(o.pagado) : '') + '</div>' +
+            '</div><div class="derecha"><b class="gasto">−' + A.fmt(porPagar ? o.restante : o.monto) + '</b></div></div>' +
+            (porPagar ? (S.pagando === clave ? A.formPago(clave, 'gasto', o.restante) : '<div class="acciones">' + A.botonPagar(clave, 'gasto') + '</div>') : '') +
+          '</li>';
+        }).join('') + '</ul>'
+      : '';
 
     var listaMovs = movs.length
       ? '<ul class="lista">' + movs.map(A.filaMovimiento).join('') + '</ul>'
@@ -45,8 +61,18 @@
 
     var listaNotas = notas.length
       ? '<ul class="lista">' + notas.map(function (n) {
-          return '<li><div class="fila-mov"><div class="izq"><div class="texto-nota">' + esc(n.texto) + '</div></div>' +
-            '<div class="derecha"><button class="mini peligro" data-accion="borrar-nota" data-id="' + n.id + '">Borrar</button></div></div></li>';
+          if (S.editandoNota === n.id) {
+            return '<li><form class="formulario" data-form="editar-nota" data-id="' + n.id + '">' +
+              '<label class="campo">Editar nota<input type="text" name="texto" maxlength="300" value="' + esc(n.texto) + '"></label>' +
+              '<button class="principal" type="submit">Guardar nota</button>' +
+              '<button class="secundario" type="button" data-accion="cancelar-nota">Cancelar</button>' +
+            '</form></li>';
+          }
+          return '<li><div class="fila-mov"><div class="izq"><div class="texto-nota">' + esc(n.texto) + '</div></div></div>' +
+            '<div class="acciones">' +
+              '<button class="mini" data-accion="editar-nota" data-id="' + n.id + '">Editar</button>' +
+              '<button class="mini peligro" data-accion="borrar-nota" data-id="' + n.id + '">Borrar</button>' +
+            '</div></li>';
         }).join('') + '</ul>'
       : '<p class="ayuda">Sin notas este día.</p>';
 
@@ -59,6 +85,7 @@
 
     return '<h2>' + esc(A.fechaLarga(fecha)) + (fecha === hoy ? ' · hoy' : '') + '</h2>' +
       avisoFeriado +
+      listaFijos +
       '<div class="sub-titulo">Movimientos</div>' + listaMovs +
       '<div class="sub-titulo">Notas</div>' + listaNotas +
       '<form class="formulario" data-form="nota" data-fecha="' + fecha + '">' +

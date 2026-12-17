@@ -34,7 +34,12 @@ Reemplaza y amplía un Excel de control financiero que ya existía. El objetivo 
 14. Cargar: categorías más usadas como botones, monto escrito en palabras, botón Guardar siempre visible, y recuerda la última cuenta usada para cada tipo.
 15. Movimientos: buscar por nota, categoría o cuenta; filtrar por mes; mostrar de a 100.
 16. Resumen del mes: comparación con el mes anterior, gastos por categoría en barras, y filtro Personal | PROYECTA | Todo.
-17. Borrar movimientos, notas, cuentas y categorías se puede deshacer durante 6 segundos, sin pedir confirmación.
+17. Borrar movimientos, notas, cuentas, categorías y pagos fijos se puede deshacer durante 6 segundos, sin pedir confirmación.
+18. Respaldo cifrado con contraseña, recordatorio de respaldo y vencimientos al calendario del celular (.ics).
+19. **Pagos fijos** (alquiler, cuotas, servicios): se cargan una vez y aparecen solos cada mes en Próximos pagos, en el calendario y en el .ics. Importe por vigencia, excepciones por mes ("este mes no se paga", "este mes es otro monto"), pagos parciales, adelantados y atrasados.
+20. "Pagado / Cobrado / Hecha" pide la fecha de pago (hoy por defecto) y guarda la fecha de vencimiento original.
+21. Presupuesto por vigencia: cambiarlo vale desde el mes actual y no altera los meses pasados.
+22. Renombrar cuentas y categorías, editar notas, notas de los próximos 7 días y transferencias pendientes en Inicio.
 
 ## 4. Decisiones de diseño
 
@@ -68,7 +73,7 @@ app-finanzas/
 │   ├── util.js           Formato de montos y fechas, búsqueda
 │   ├── render.js         Dibuja la pantalla actual y los avisos
 │   ├── vistas/           Una pantalla por archivo: inicio, movimientos, calendario, cargar, cuentas, ajustes
-│   ├── acciones.js       Guardar, marcar, borrar con Deshacer, feriados, respaldos e importación
+│   ├── acciones.js       Guardar, pagar, pagos fijos, borrar con Deshacer, renombrar, feriados, respaldos e importación
 │   ├── eventos.js        Listeners y el objeto ACCIONES (cada data-accion → su función)
 │   └── main.js           Arranque
 ├── sw.js                 Service worker: caché de la app, red primero, respaldo sin conexión
@@ -85,17 +90,17 @@ app-finanzas/
 ├── playwright.config.js  Configuración de las pruebas de pantalla
 ├── .github/workflows/pruebas.yml   Corre las dos pruebas en GitHub en cada envío
 └── tests/
-    ├── logica.test.js    52 pruebas de la lógica (node:test)
+    ├── logica.test.js    69 pruebas de la lógica (node:test)
     ├── cifrado.test.js   7 pruebas del respaldo cifrado
-    └── pantalla/         14 pruebas de pantalla (Playwright) y servidor local para correrlas
+    └── pantalla/         17 pruebas de pantalla (Playwright) y servidor local para correrlas
 ```
 
 Constantes importantes:
 - Clave de `localStorage` de los datos: `finanzas-personal-v1`.
-- Preferencias de pantalla: `finanzas-personal-prefs`, con `{ ultimaCuenta: { gasto, ingreso, transferencia }, ocultarMontos }`. No forma parte de los datos ni de los respaldos.
+- Preferencias de pantalla: `finanzas-personal-prefs`, con `{ ultimaCuenta: { gasto, ingreso, transferencia }, ocultarMontos, ultimoRespaldo, cambiosDesde }`. No forma parte de los datos ni de los respaldos.
 - Copia de datos que no se pudieron leer: `finanzas-personal-v1-danado-AAAA-MM-DD` (si ya existe una de ese día, se agrega `-2`, `-3`…). Nunca se borra sola.
-- Versión de los datos: `VERSION_DATOS` en `logica.js` (hoy 1). Un cambio de formato sube este número y agrega un paso en `migrar()`.
-- Versión de caché del service worker: `finanzas-v8`. Hay que subirla cada vez que cambie un archivo de la app, para que los celulares descarguen la versión nueva.
+- Versión de los datos: `VERSION_DATOS` en `logica.js` (hoy 2: pagos fijos y presupuesto por vigencia). Un cambio de formato sube este número y agrega un paso en `migrar()`.
+- Versión de caché del service worker: `finanzas-v9`. Hay que subirla cada vez que cambie un archivo de la app, para que los celulares descarguen la versión nueva.
 
 ## 6. Modelo de datos
 
@@ -103,12 +108,13 @@ Todo el estado es un solo objeto JSON:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "cuentas": [
     { "id": "m1abc2", "nombre": "Banco A", "saldoInicial": 5000000, "ahorro": false }
   ],
   "categorias": [
-    { "id": "m1abd3", "nombre": "Alquiler", "tipo": "gasto", "area": "personal", "presupuesto": 1500000 }
+    { "id": "m1abd3", "nombre": "Alquiler", "tipo": "gasto", "area": "personal",
+      "presupuestos": [{ "desde": "2026-12", "monto": 1500000 }, { "desde": "2027-03", "monto": 1800000 }] }
   ],
   "movimientos": [
     {
@@ -120,7 +126,25 @@ Todo el estado es un solo objeto JSON:
       "cuentaId": "m1abc2",
       "cuentaDestinoId": null,
       "categoriaId": "m1abd3",
-      "nota": "texto libre, máximo 200"
+      "nota": "texto libre, máximo 200",
+      "recurrenciaId": "m1abg6",
+      "mesPrevisto": "2026-12",
+      "fechaVencimiento": "2026-12-10"
+    }
+  ],
+  "recurrentes": [
+    {
+      "id": "m1abg6",
+      "nombre": "Alquiler depto",
+      "categoriaId": "m1abd3",
+      "cuentaId": "m1abc2",
+      "diaVencimiento": 10,
+      "cadaMeses": 1,
+      "desde": "2026-12",
+      "hasta": null,
+      "creado": "2026-12",
+      "importes": [{ "desde": "2026-12", "monto": 1500000 }, { "desde": "2027-03", "monto": 1650000 }],
+      "excepciones": [{ "mes": "2027-01", "tipo": "omitir", "valor": null }]
     }
   ],
   "notas": [
@@ -141,7 +165,10 @@ Valores permitidos:
 - `feriadosAjustes[].accion`: `quitar` (saca el feriado de la ley con esa fecha y nombre) o `agregar` (suma un feriado con esa fecha y nombre). Se aplican en orden.
 - Los `id` se generan con `Date.now()` en base 36 más un sufijo aleatorio. Al importar deben cumplir `^[a-z0-9]+$` y no repetirse dentro de su lista.
 - Nombres de cuentas, categorías y feriados: texto de 1 a 40 caracteres. Notas: máximo 300.
-- Respaldos anteriores sin `notas` o `feriadosAjustes` se completan con listas vacías. Las categorías sin `presupuesto` quedan en 0.
+- `recurrenciaId`, `mesPrevisto` y `fechaVencimiento` son opcionales: los dos primeros solo en pagos de un pago fijo; `fechaVencimiento` se guarda al marcar "Pagado".
+- `recurrentes[]`: día de 1 a 31, `cadaMeses` de 1 a 12, `hasta` null o un mes igual o posterior a `desde`, al menos un importe mayor que cero. `excepciones[].tipo`: `omitir`, `monto` (valor entero) o `fecha` (valor AAAA-MM-DD).
+- **Migración 1 → 2:** el `presupuesto` único de cada categoría pasa a `presupuestos: [{ desde: <mes de la migración>, monto }]` (vacío si era 0), y se agrega `recurrentes: []`. Corre sola al abrir la app o al importar un respaldo viejo.
+- Respaldos anteriores sin `notas` o `feriadosAjustes` se completan con listas vacías.
 
 ## 7. Reglas de negocio
 
@@ -157,11 +184,25 @@ Valores permitidos:
 - Pago vencido: gasto pendiente con fecha anterior a hoy.
 - Próximo pago: gasto pendiente desde hoy hasta 30 días.
 - Por cobrar: todo ingreso pendiente.
-- Al marcar un pendiente como realizado, su fecha pasa a ser hoy (la fecha real de pago o cobro).
+- "Pagado" (o "Cobrado", o "Hecha" en transferencias) abre un formulario con la fecha de pago, hoy por defecto. Al confirmar, la fecha original queda en `fechaVencimiento` y la fecha del movimiento pasa a ser la del pago. La lista muestra "Pagado el 17/12, vencía el 10/12".
+- Los pagos de los pagos fijos se suman a vencidos y próximos (ver **Pagos fijos**).
 - **Podés gastar** = disponible − (pagos vencidos + próximos 30 días). Si da negativo, Inicio lo muestra en rojo y dice cuánto falta para cubrir lo pendiente. Por cobrar se muestra aparte y no suma.
 
+**Pagos fijos**
+- Las ocurrencias de cada mes se calculan, no se guardan. Un pago fijo con `cadaMeses` 3 aparece en el mes de inicio y cada 3 meses.
+- Vencimiento: el día elegido; si el mes es más corto (29, 30 o 31), el último día del mes.
+- Importe del mes: el último tramo de `importes` con `desde` menor o igual al mes, salvo una excepción "monto" para ese mes. Cambiar el importe nunca toca los meses anteriores.
+- Estado de cada mes: **omitida** (excepción "omitir"), **pagada** (los pagos con ese `recurrenciaId` y `mesPrevisto` alcanzan el importe), **parcial** (pagó menos; lo que falta sigue pendiente), **vencida** (pasó la fecha), **pendiente**. Los meses anteriores al de creación sin pago quedan como "anterior" y no cuentan como deuda.
+- Un pago adelantado o atrasado cuenta para su `mesPrevisto`, no para el mes de su fecha. Borrar el pago vuelve el mes a vencido o pendiente.
+- Vencidos, próximos 30 días y "Podés gastar" suman lo que falta de los pagos fijos vencidos, pendientes o parciales. Si ya hay un gasto pendiente cargado con ese `recurrenciaId` y `mesPrevisto`, no se cuenta dos veces.
+- El mismo mes en que se crea un pago fijo ya cuenta: si el día ya pasó, aparece vencido. Si ya se había pagado antes de cargarlo, se usa "Más… › Este mes no se paga" o se marca "Pagado".
+- "Pagado" en un pago fijo crea un gasto realizado con la categoría, la cuenta y el nombre del pago fijo, con fecha y monto editables (un monto menor deja el mes como parcial).
+- Finalizar pone el último mes que se paga y no borra nada. Borrar solo se permite si nunca tuvo pagos.
+- Una cuenta o categoría usada por un pago fijo cuenta como "en uso" y no se puede borrar.
+
 **Presupuesto**
-- Un valor mensual por categoría de gasto. Es el mismo en todos los meses.
+- Por vigencia: cada categoría de gasto tiene tramos `{ desde, monto }`. Vale el último tramo que empezó en o antes del mes consultado. Monto 0 = sin límite desde ese mes.
+- Cambiarlo en Ajustes crea (o reemplaza) el tramo del mes actual: los meses pasados conservan su presupuesto.
 - Usado = gastos realizados de la categoría en el mes.
 - Alerta desde 80 % de uso. Excedido desde 100 %.
 
@@ -186,7 +227,7 @@ Valores permitidos:
 - Debajo del monto se muestra en palabras (por ejemplo "1,2 millones").
 
 **Borrado**
-- Una cuenta o categoría solo se puede borrar si no tiene movimientos.
+- Una cuenta o categoría solo se puede borrar si no tiene movimientos ni pagos fijos. Se pueden renombrar siempre: los movimientos guardan el id.
 - Borrar un movimiento, nota, cuenta o categoría no pide confirmación: aparece "Deshacer" durante 6 segundos y el elemento vuelve al mismo lugar.
 - "Borrar todos los datos" e "Importar respaldo" siguen pidiendo confirmación.
 
@@ -198,7 +239,7 @@ Valores permitidos:
 - Un feriado extra (decretado) se agrega con fecha y nombre, y se puede quitar.
 - El nombre "Día de la Jura de la Constitución" va abreviado (la ley dice "…Constitución Nacional") para respetar el límite de 40 caracteres.
 - La ley también menciona el 15 de agosto "y eventualmente" el Día de Transmisión del Mando Presidencial. No está incluido.
-- Las notas van ancladas a una fecha, con 1 a 300 caracteres. No se editan: se borran y se vuelven a crear.
+- Las notas van ancladas a una fecha, con 1 a 300 caracteres. Se pueden editar y borrar. Las de los próximos 7 días aparecen en Inicio.
 - Si la app queda abierta de un día para otro, al volver a mostrarla "hoy", el calendario y la fecha por defecto del formulario se actualizan. La fecha que el usuario eligió a mano no se cambia. Si el día no cambió, la pantalla no se vuelve a dibujar, así no se pierde lo que se estaba escribiendo.
 
 **Respaldo**
@@ -219,13 +260,13 @@ Valores permitidos:
 
 Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba a la derecha, el botón 👁 oculta o muestra todos los montos de la pantalla (aparecen como ₲ •••••). Solo cambia lo que se ve: los respaldos y el CSV siguen con los montos completos.
 
-- **Inicio:** tarjeta "Podés gastar" (disponible menos pagos pendientes; en rojo si es negativo, con cuánto falta), tarjetas de vencidos, próximos 30 días y por cobrar (aparte), tarjeta de recordatorio de respaldo (si corresponde), lista de próximos pagos con botón "Pagado" (si hay más de 6, lo indica y remite a Movimientos, filtro Pendientes) y botón "Agregar vencimientos al calendario" (si hay pagos pendientes desde hoy), resultado del mes con variación frente al mes anterior y gastos por categoría en barras (filtro Personal | PROYECTA | Todo), presupuesto del mes y saldos por cuenta con total y ahorro. Si todavía no hay movimientos y los saldos están en cero, muestra un primer paso.
+- **Inicio:** tarjeta "Podés gastar" (disponible menos pagos pendientes; en rojo si es negativo, con cuánto falta), tarjetas de vencidos, próximos 30 días y por cobrar (aparte), tarjeta de recordatorio de respaldo (si corresponde), lista de próximos pagos (gastos pendientes y pagos fijos; en los pagos fijos, "Más…" ofrece "Este mes no se paga" y "Este mes es otro monto") con botón "Pagado" que pide la fecha (si hay más de 6, lo indica y remite a Movimientos, filtro Pendientes) y botón "Agregar vencimientos al calendario" (si hay pagos pendientes desde hoy), transferencias pendientes con "Hecha" (si hay), notas de los próximos 7 días (si hay), resultado del mes con variación frente al mes anterior y gastos por categoría en barras (filtro Personal | PROYECTA | Todo), presupuesto del mes y saldos por cuenta con total y ahorro. Si todavía no hay movimientos y los saldos están en cero, muestra un primer paso.
 - **Movimientos:** selector Lista | Calendario.
-  - *Lista:* filtro Todos | Pendientes, buscador (nota, categoría o cuenta), selector de mes, agrupada por fecha con el total del día (ingresos − gastos realizados). Muestra 100 y un botón "Ver más" para seguir. Cada movimiento tiene Pagado/Cobrado (si está pendiente), Editar y Borrar.
-  - *Calendario:* cuadrícula mensual con puntos de color (gasto, ingreso, pendiente, feriado, nota). Navegación con ‹ ›, botón "Ir a hoy". Al tocar un día: movimientos, feriado (con su nombre, y si es móvil), notas (con borrar) y formulario para anotar.
+  - *Lista:* filtro Todos | Pendientes, buscador (nota, categoría o cuenta), selector de mes, agrupada por fecha con el total del día (ingresos − gastos realizados). Muestra 100 y un botón "Ver más" para seguir. Cada movimiento tiene Pagado/Cobrado/Hecha con fecha (si está pendiente), Editar y Borrar. Los pagos muestran "Pagado el 17/12, vencía el 10/12" y, si son de un pago fijo, la cuota del mes.
+  - *Calendario:* cuadrícula mensual con puntos de color (gasto, ingreso, pendiente, feriado, nota). Navegación con ‹ ›, botón "Ir a hoy". Los pagos fijos por pagar suman el punto de pendiente. Al tocar un día: feriado (con su nombre, y si es móvil), pagos fijos de ese día (con su estado y "Pagado"), movimientos, notas (con editar y borrar) y formulario para anotar.
 - **+ Cargar:** selector Gasto | Ingreso | Transferencia, monto grande con el valor en palabras, categorías más usadas de los últimos 60 días (tocar una la elige), cuenta (o "desde" y "hacia"), fecha, Realizado | Pendiente y nota. El botón Guardar queda fijo abajo, siempre visible. La cuenta propuesta es la última que se usó para ese tipo. Si no hay una propuesta, aparece «Elegí una cuenta» y «Elegí una categoría»: la app no elige por su cuenta, y no guarda hasta que el usuario elija (el aviso lo dice). En modo edición muestra un banner con "Cancelar edición" y el botón dice "Guardar cambios". Si cambiás de pestaña sin guardar, la edición se descarta. La fecha se pone en hoy salvo que el usuario la haya elegido a mano.
-- **Cuentas:** lista con saldo actual, saldo inicial editable en línea, botón Eliminar si no tiene movimientos. Alta de cuenta con nombre, saldo inicial y opción de ahorro.
-- **Ajustes:** categorías de ingreso y de gasto (alta, baja si no están en uso, presupuesto mensual en gastos). **Feriados del año** (con ‹ › para cambiar de año; mover, volver a la fecha original, quitar un feriado agregado, y agregar uno). Respaldo: fecha del último respaldo, estado del almacenamiento persistente, respaldo JSON, exportación CSV, importar respaldo (común o cifrado, con la contraseña), descargar copia dañada (si existe). Respaldo cifrado con contraseña. Vencimientos al calendario: cómo abrir el .ics en Android. Borrar todo.
+- **Cuentas:** lista con saldo actual, saldo inicial editable en línea, Renombrar, y Eliminar si no tiene movimientos ni pagos fijos. Alta de cuenta con nombre, saldo inicial y opción de ahorro.
+- **Ajustes:** **Pagos fijos** (lista con importe del mes, día, frecuencia y cambios por mes con "Quitar"; Editar, Cambiar importe desde un mes, Finalizar, y Borrar si nunca tuvo pagos; alta con nombre, monto, categoría, cuenta, día, frecuencia y mes de inicio). Categorías de ingreso y de gasto (alta, Renombrar, baja si no están en uso, presupuesto mensual en gastos desde el mes actual). **Feriados del año** (con ‹ › para cambiar de año; mover, volver a la fecha original, quitar un feriado agregado, y agregar uno). Respaldo: fecha del último respaldo, estado del almacenamiento persistente, respaldo JSON, exportación CSV, importar respaldo (común o cifrado, con la contraseña), descargar copia dañada (si existe). Respaldo cifrado con contraseña. Vencimientos al calendario: cómo abrir el .ics en Android. Borrar todo.
 
 ## 9. Funciones principales
 
@@ -258,7 +299,16 @@ Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba 
 | `construirMes(estado, anio, mes, hoy)` | Celdas del calendario con movimientos, feriado (nombre) y notas por día |
 | `crearNota`, `borrarNota` | Alta y baja de notas |
 | `exportarCSV`, `exportarJSON`, `importarJSON` | Respaldos y validación al importar |
-| `exportarICS(estado, hoy, dias)` | Calendario .ics con los gastos pendientes de los próximos días (60 por defecto) |
+| `exportarICS(estado, hoy, dias)` | Calendario .ics con los gastos pendientes y los pagos fijos por pagar de los próximos días (60 por defecto) |
+| `marcarPagado(estado, id, fechaPago)` | Pendiente → realizado, guardando `fechaVencimiento` |
+| `ocurrencias(estado, desdeMes, hastaMes, hoy)` | Meses de cada pago fijo con fecha, importe, lo pagado, lo que falta y su estado |
+| `ocurrenciasPorPagar(estado, hoy, hastaFecha)` | Lo que falta de los pagos fijos, con forma de gasto pendiente (lo usa `resumenPendientes`) |
+| `crearRecurrente`, `editarRecurrente`, `cambiarImporte`, `finalizarRecurrente`, `borrarRecurrente` | Alta, cambios y baja de pagos fijos. Devuelven la lista de errores |
+| `ponerExcepcion`, `quitarExcepcion` | "Este mes no se paga", "otro monto" u "otra fecha" para un mes |
+| `pagarOcurrencia(estado, id, mes, fechaPago, monto)` | Registra el pago (o pago parcial) de un mes |
+| `presupuestoVigente(categoria, mes)`, `fijarPresupuesto(estado, id, mes, monto)` | Presupuesto por vigencia |
+| `renombrar(estado, coleccion, id, nombre)`, `editarNota(estado, id, texto)` | Mejoras chicas, con validación |
+| `notasProximas(estado, hoy, dias)`, `transferenciasPendientes(estado)` | Listas de Inicio |
 | `recordatorioRespaldo(ultimoRespaldo, cambiosDesde, hoy, dias)` | `null` o `{ dias, nunca }` para la tarjeta de Inicio |
 | `diasEntre(desde, hasta)` | Días de calendario entre dos fechas |
 
@@ -266,12 +316,12 @@ Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba 
 | `parseMonto`, `formatearNumero`, `formatearMonto` | Separadores de miles y formato ₲ |
 | `hoyISO`, `sumarDias`, `uid` | Utilidades de fecha e identificadores |
 
-**`app/`:** `cargarEstado` (con la copia de datos dañados), `guardar` (arma el texto, graba, y deshace si falla), `cargarPrefs` y `guardarPrefs`, `fmt` (muestra ₲ ••••• si los montos están ocultos), `sincronizarDia`, `render`, `registrarBorrado` y `deshacerBorrado`, `formatearCampoMonto` (separa miles mientras se escribe), `htmlListaMovimientos` y `actualizarListaMovimientos` (solo redibujan la lista al buscar). Hay una función `vista...` por pantalla (`vistaInicio`, `vistaMovimientos`, `vistaListaMovimientos`, `vistaCalendario`, `vistaCargar`, `vistaCuentas`, `vistaAjustes`, `vistaFeriados`, `vistaPresupuestos`), y ayudas como `barrasCategorias` y `variacionTexto`. Las acciones son `guardarMovimiento`, `marcarRealizado`, `borrarMovimiento`, `abrirEdicion`, `cancelarEdicion`, `guardarCuenta`, `guardarSaldo`, `borrarCuenta`, `guardarCategoria`, `borrarCategoria`, `guardarPresupuesto`, `guardarNota`, `borrarNota`, `moverMes`, `irAHoy`, `moverFeriadoForm`, `agregarFeriadoForm`, `restaurarFeriadoUI`, `quitarFeriadoUI`, `descargarRespaldoPrevio`, `descargarCopiaDanada`, `exportar`, `descargarCifrado`, `importarArchivo`, `abrirCifrado`, `aplicarImportacion`, `exportarICS` y `reiniciar`.
+**`app/`:** `cargarEstado` (con la copia de datos dañados), `guardar` (arma el texto, graba, y deshace si falla), `cargarPrefs` y `guardarPrefs`, `fmt` (muestra ₲ ••••• si los montos están ocultos), `sincronizarDia`, `render`, `registrarBorrado` y `deshacerBorrado`, `formatearCampoMonto` (separa miles mientras se escribe), `htmlListaMovimientos` y `actualizarListaMovimientos` (solo redibujan la lista al buscar). Hay una función `vista...` por pantalla (`vistaInicio`, `vistaMovimientos`, `vistaListaMovimientos`, `vistaCalendario`, `vistaCargar`, `vistaCuentas`, `vistaAjustes`, `vistaFeriados`, `vistaPresupuestos`), y ayudas como `barrasCategorias` y `variacionTexto`. Las acciones son `guardarMovimiento`, `confirmarPago` (formulario "Pagado" con fecha, para pendientes y pagos fijos), `nuevoRecurrente`, `editarRecurrenteForm`, `importeRecurrenteForm`, `finalizarRecurrenteForm`, `borrarRecurrenteUI`, `omitirMes`, `montoMesForm`, `quitarExcepcionUI`, `renombrarForm`, `editarNotaForm`, `borrarMovimiento`, `abrirEdicion`, `cancelarEdicion`, `guardarCuenta`, `guardarSaldo`, `borrarCuenta`, `guardarCategoria`, `borrarCategoria`, `guardarPresupuesto`, `guardarNota`, `borrarNota`, `moverMes`, `irAHoy`, `moverFeriadoForm`, `agregarFeriadoForm`, `restaurarFeriadoUI`, `quitarFeriadoUI`, `descargarRespaldoPrevio`, `descargarCopiaDanada`, `exportar`, `descargarCifrado`, `importarArchivo`, `abrirCifrado`, `aplicarImportacion`, `exportarICS` y `reiniciar`.
 
 ## 10. Estado de las pruebas
 
-- **Pruebas unitarias:** 59 con `npm test`: 52 en `tests/logica.test.js` y 7 en `tests/cifrado.test.js` (cifrar y descifrar, contraseña equivocada, archivo modificado, sal e IV nuevos, detección, archivos dañados o más nuevos, validación de la contraseña). Cubren saldos, transferencias, ahorro, pendientes, "podés gastar", presupuestos, validaciones, edición, CSV (incluidas las fórmulas), importación (identificadores, nombres, notas, feriados ajustados), Pascua, feriados de la ley con ajustes, calendario, notas, formato de montos con coma, montos en palabras, categorías frecuentes, resumen del mes por área, variación frente al mes anterior (también con mes anterior negativo), búsqueda, neto realizado, migración de respaldos viejos, rechazo de versiones nuevas, archivo .ics (filtro de 60 días, UID estable, escape y líneas de 75 bytes) y recordatorio de respaldo. Todas pasan.
-- **Pruebas de pantalla:** se hicieron en Edge sin interfaz, con datos ficticios, a 390 px de ancho. Se verificó que cada pantalla carga sin errores de JavaScript, que guardar y marcar como pagado funcionan, que el aviso de monto vacío aparece y no guarda, que la edición reemplaza sin duplicar, que el presupuesto se guarda y que el calendario avanza de mes y de año. En la Etapa 2 se verificó además: ocultar montos (y que la elección se recuerde), categorías rápidas, cuenta recordada, monto en palabras, aviso de pago pendiente, "Podés gastar" en positivo y en negativo, la búsqueda sin perder el foco, "Ver más", el filtro por mes, Deshacer al borrar un movimiento, la variación con mes anterior negativo, el resumen por área, y el nombre de los feriados al tocarlos. Sin errores de JavaScript. Las capturas de 390 px mostraron dos problemas que se corrigieron: montos cortados en las tarjetas de vencidos y próximos, y el signo de la variación cuando el mes anterior era negativo. Esas pruebas temporales no están en el proyecto. Desde la Etapa 3, las pruebas de pantalla sí están: `npm run test:pantalla`, con 14 pruebas (cargar y baja el saldo, pendiente a pagado sin duplicar, editar sin duplicar, monto vacío, monto al cambiar de tipo, exportar/borrar/importar, calendario de diciembre a enero, nota con HTML, modo sin conexión, datos de una versión más nueva que no se pisan, cuenta o categoría sin elegir, respaldo cifrado de ida y vuelta con contraseña equivocada y correcta, recordatorio de respaldo, y archivo .ics). Corren con Microsoft Edge en Windows y con Chromium en GitHub Actions.
+- **Pruebas unitarias:** 76 con `npm test`: 69 en `tests/logica.test.js` y 7 en `tests/cifrado.test.js` (cifrar y descifrar, contraseña equivocada, archivo modificado, sal e IV nuevos, detección, archivos dañados o más nuevos, validación de la contraseña). Cubren saldos, transferencias, ahorro, pendientes, "podés gastar", presupuestos, validaciones, edición, CSV (incluidas las fórmulas), importación (identificadores, nombres, notas, feriados ajustados), Pascua, feriados de la ley con ajustes, calendario, notas, formato de montos con coma, montos en palabras, categorías frecuentes, resumen del mes por área, variación frente al mes anterior (también con mes anterior negativo), búsqueda, neto realizado, migración de respaldos viejos, rechazo de versiones nuevas, archivo .ics (filtro de 60 días, UID estable, escape y líneas de 75 bytes), recordatorio de respaldo, migración 1 → 2, presupuesto por vigencia, "Pagado" con fecha de vencimiento, y pagos fijos (fin de mes corto y bisiesto, cambio de importe en marzo, pago adelantado y atrasado, parcial, mes omitido y otro monto, borrar el pago vuelve a vencida, vencidas solo desde la creación, sin contar dos veces, cada 3 meses, finalizar y borrar, validaciones, respaldo, calendario y .ics), renombrar, editar notas, notas próximas y transferencias pendientes. Todas pasan.
+- **Pruebas de pantalla:** se hicieron en Edge sin interfaz, con datos ficticios, a 390 px de ancho. Se verificó que cada pantalla carga sin errores de JavaScript, que guardar y marcar como pagado funcionan, que el aviso de monto vacío aparece y no guarda, que la edición reemplaza sin duplicar, que el presupuesto se guarda y que el calendario avanza de mes y de año. En la Etapa 2 se verificó además: ocultar montos (y que la elección se recuerde), categorías rápidas, cuenta recordada, monto en palabras, aviso de pago pendiente, "Podés gastar" en positivo y en negativo, la búsqueda sin perder el foco, "Ver más", el filtro por mes, Deshacer al borrar un movimiento, la variación con mes anterior negativo, el resumen por área, y el nombre de los feriados al tocarlos. Sin errores de JavaScript. Las capturas de 390 px mostraron dos problemas que se corrigieron: montos cortados en las tarjetas de vencidos y próximos, y el signo de la variación cuando el mes anterior era negativo. Esas pruebas temporales no están en el proyecto. Desde la Etapa 3, las pruebas de pantalla sí están: `npm run test:pantalla`, con 17 pruebas (cargar y baja el saldo, pendiente a pagado sin duplicar, editar sin duplicar, monto vacío, monto al cambiar de tipo, exportar/borrar/importar, calendario de diciembre a enero, nota con HTML, modo sin conexión, datos de una versión más nueva que no se pisan, cuenta o categoría sin elegir, respaldo cifrado de ida y vuelta con contraseña equivocada y correcta, recordatorio de respaldo, archivo .ics, pago fijo con pago parcial y "otro monto", "Pagado" con otra fecha, y renombrar, editar nota, notas próximas y transferencias pendientes). Corren con Microsoft Edge en Windows y con Chromium en GitHub Actions.
 - **Probado en el celular del usuario:** la app funciona bien en el uso general (etapas 1, 2 y 3, y la revisión posterior).
 - **No probado todavía:** descarga de archivos desde el celular, importación de un respaldo desde el teléfono, la descarga automática de respaldos y la copia de datos dañados en un celular real, y cualquier iPhone. De la Etapa 4: abrir el .ics en Google Calendar desde Android, el tiempo de cifrado en el celular, y si el navegador del celular acepta el almacenamiento persistente.
 
@@ -282,32 +332,28 @@ Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba 
 3. **Sin autenticación ni PIN:** cualquiera con el celular desbloqueado puede abrirla.
 4. **Los datos no están cifrados** en `localStorage`. Solo el respaldo cifrado lo está.
 5. **Feriados:** la lista sigue la Ley 7544/2025 (texto leído en bacn.gov.py). No incluye el 15 de agosto "eventualmente" como Día de Transmisión del Mando, ni los feriados extra que decrete el Poder Ejecutivo por su cuenta, salvo que se carguen a mano como ajuste.
-6. **Presupuesto único:** el mismo valor aplica a todos los meses, sin historial.
-7. **Pagos fijos recurrentes:** no existen. Cada obligación mensual se carga a mano.
+6. **Presupuesto por vigencia:** al migrar a la versión 2, el presupuesto que había vale desde el mes de la migración; los meses anteriores quedan sin presupuesto.
+7. **Pagos fijos:** solo gastos (no ingresos fijos como el salario). La excepción "otra fecha" existe en la lógica pero todavía no tiene botón en la pantalla.
 8. **No hay módulo de deudas** (cuotero, capital e interés), ni metas, ni patrimonio histórico, ni gráficos.
 9. **PROYECTA** está solo como área de categoría. No hay caja separada, retiros, ni trabajos con ingreso previsto.
-10. **"Pagado" cambia la fecha a hoy**, así que no queda registrada la fecha de vencimiento original.
-11. **Notas:** no se pueden editar, solo borrar y volver a crear. Máximo 300 caracteres.
-12. **Categorías y cuentas:** no se pueden renombrar.
+10. **"Pagado"** en movimientos cargados antes de la Etapa 5 no tiene la fecha de vencimiento original: solo se guarda desde ahora.
+11. **Notas:** máximo 300 caracteres.
+12. **Categorías y cuentas:** se renombran, pero no cambian de tipo ni de área.
 13. **Calendario:** la semana empieza en lunes.
 14. **Deshacer** dura 6 segundos y se pierde al recargar o cerrar la app.
 15. **Importar respaldo** reemplaza todo (con respaldo automático previo).
 16. **Almacenamiento:** `localStorage` tiene un límite aproximado de 5 MB. La app avisa si no puede guardar, pero no hay estrategia de limpieza.
-17. **Pruebas de pantalla:** cubren 14 flujos principales, no todas las pantallas ni todos los casos borde.
+17. **Pruebas de pantalla:** cubren 17 flujos principales, no todas las pantallas ni todos los casos borde.
 18. **Importación desde el Excel** original: no implementada. Falta que el usuario pase el archivo para analizarlo (Etapa 4.4).
 19. **Descarga automática de respaldos:** depende de que el navegador o el celular permita descargar archivos sin pedir permiso. No se verificó en Android.
 20. **Calendario .ics:** es una foto del momento. Si después se paga o se borra un pendiente, el evento sigue en Google Calendar hasta borrarlo a mano.
 
 ## 12. Hoja de ruta propuesta
 
-Ver el plan por etapas en el mensaje de planificación. Están aplicadas la Etapa 1 (arreglos urgentes), la Etapa 2 (presentación y diseño) y la Etapa 3 (estructura y pruebas), y subidas a GitHub. Las pruebas de GitHub Actions pasan. Las etapas 2 y 3 y la revisión posterior se probaron en el celular del usuario. A pedido del usuario se siguió igual con la Etapa 4: hechos 4.1 (respaldo cifrado), 4.2 (recordatorio y almacenamiento persistente) y 4.3 (vencimientos .ics). Falta 4.4 (Excel): el usuario tiene que pasar el archivo, revisado, para analizar hojas y columnas antes de programar el importador. Después sigue la Etapa 5.
+Ver el plan por etapas en el mensaje de planificación. Están aplicadas la Etapa 1 (arreglos urgentes), la Etapa 2 (presentación y diseño) y la Etapa 3 (estructura y pruebas), y subidas a GitHub. Las pruebas de GitHub Actions pasan. Las etapas 2 y 3 y la revisión posterior se probaron en el celular del usuario. A pedido del usuario se siguió igual con la Etapa 4: hechos 4.1 (respaldo cifrado), 4.2 (recordatorio y almacenamiento persistente) y 4.3 (vencimientos .ics). Falta 4.4 (Excel): el usuario tiene que pasar el archivo, revisado, para analizar hojas y columnas antes de programar el importador. A pedido del usuario se hizo también la Etapa 5 completa: 5.1 y 5.2 (pagos fijos, lógica y pantalla), 5.3 ("Pagado" con fecha de vencimiento), 5.4 (presupuesto por vigencia) y 5.5 (renombrar, editar notas, notas próximas y transferencias pendientes en Inicio). Datos en versión 2.
 
 1. **Publicación:** hecha en GitHub Pages. Cada etapa se sube con commit y push, y se prueba en el celular antes de seguir.
-2. **Pagos fijos recurrentes** (propuesta):
-   - Nueva lista `recurrentes`: `{ id, nombre, categoriaId, cuentaId, monto, diaVencimiento, desde: "AAAA-MM", hasta: "AAAA-MM" o null }`.
-   - Las ocurrencias de cada mes se calculan, no se guardan. Estado: pagada si existe un movimiento con ese `recurrenciaId` y `mesPrevisto`; vencida si pasó el día y no hay pago; pendiente en otro caso.
-   - Al pagar una ocurrencia se crea un movimiento realizado con `recurrenciaId` y `mesPrevisto`.
-   - Cambios de importe por vigencia, como en el Excel original.
+2. **Pagos fijos recurrentes:** hechos en la Etapa 5 (ver Reglas de negocio). Pendiente: ingresos fijos y el botón "otra fecha".
 3. **Sincronización con Supabase** (propuesta):
    - Tablas por entidad (cuentas, categorías, movimientos, notas, recurrentes), con `user_id`, `updated_at` y borrado lógico (`deleted`).
    - Seguridad por fila: cada usuario solo ve sus registros.
@@ -318,11 +364,11 @@ Ver el plan por etapas en el mensaje de planificación. Están aplicadas la Etap
 6. **Importación desde el Excel** (Etapa 4.4): cuentas, categorías, presupuestos y movimientos, desde CSV con vista previa.
 7. **Módulos de largo plazo:** deudas con cuotero, metas, patrimonio histórico, gráficos mensuales y comparación entre meses.
 8. **PROYECTA como módulo separado:** caja del negocio, retiros hacia lo personal, trabajos con ingreso previsto.
-9. **Mejoras menores:** notas de los próximos días en Inicio, editar notas, renombrar categorías y cuentas.
+9. **Mejoras menores:** hechas en la Etapa 5.
 
 ## 13. Preguntas abiertas para revisar
 
-1. ¿Es buena la propuesta de pagos recurrentes calculados sin guardar ocurrencias? ¿Qué casos borde faltan (meses sin pago, cambios de importe, pagos adelantados o atrasados)?
+1. Pagos fijos (hechos): ¿falta algún caso del uso real, por ejemplo cuotas con fecha de fin conocida o ingresos fijos?
 2. Para sincronizar datos de una sola persona en Paraguay: ¿Supabase, Firebase, o un enfoque más simple? Comparar costo, complejidad y riesgo.
 3. ¿Cómo proteger datos financieros en una PWA sin servidor propio? PIN, cifrado local y respaldos cifrados: ¿qué vale la pena y qué no?
 4. ¿Qué se puede hacer de verdad con avisos en Android desde una PWA sin servidor?

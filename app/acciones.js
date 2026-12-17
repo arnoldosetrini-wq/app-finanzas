@@ -68,14 +68,126 @@
     A.render();
   }
 
-  function marcarRealizado(id) {
-    var m = A.buscar(S.estado.movimientos, id);
-    if (!m) return;
-    m.estado = 'realizado';
-    m.fecha = L.hoyISO(); // la fecha real de pago o cobro es hoy
-    if (A.guardar()) {
-      S.aviso = { tipo: 'ok', texto: fmt(m.monto) + ' marcado como realizado hoy.' };
+  // Formulario "Pagado / Cobrado / Hecha": clave "mov|<id>" para un pendiente cargado, o
+  // "rec|<pago fijo>|<mes>" para un mes de un pago fijo. La fecha de pago se puede cambiar.
+  function confirmarPago(f) {
+    var partes = String(f.getAttribute('data-clave')).split('|');
+    var fecha = f.elements.fecha.value;
+    var errores;
+    var texto;
+    if (partes[0] === 'mov') {
+      var m = A.buscar(S.estado.movimientos, partes[1]);
+      if (!m) return;
+      errores = L.marcarPagado(S.estado, partes[1], fecha);
+      texto = A.palabraPago(m.tipo) + ': ' + fmt(m.monto) + ' el ' + A.fechaCorta(fecha) + '.';
+    } else {
+      var monto = f.elements.monto ? f.elements.monto.value : null;
+      errores = L.pagarOcurrencia(S.estado, partes[1], partes[2], fecha, monto);
+      texto = 'Pagado: ' + fmt(L.parseMonto(monto)) + ' el ' + A.fechaCorta(fecha) + '.';
     }
+    if (errores.length) return A.avisarError(errores.join(' '));
+    S.pagando = null;
+    if (A.guardar()) S.aviso = { tipo: 'ok', texto: texto };
+    A.render();
+  }
+
+  // ---------- Pagos fijos ----------
+
+  function leerRecurrente(f) {
+    var e = f.elements;
+    return {
+      nombre: e.nombre.value,
+      categoriaId: e.categoriaId.value,
+      cuentaId: e.cuentaId.value,
+      monto: e.monto ? e.monto.value : null,
+      diaVencimiento: e.dia.value,
+      cadaMeses: e.cada.value,
+      desde: e.desde ? e.desde.value : null
+    };
+  }
+
+  function nuevoRecurrente(f) {
+    var errores = L.crearRecurrente(S.estado, leerRecurrente(f), L.hoyISO());
+    if (errores.length) return A.avisarError(errores.join(' '));
+    if (A.guardar()) S.aviso = { tipo: 'ok', texto: 'Pago fijo agregado. Ya aparece en Próximos pagos y en el calendario.' };
+    A.render();
+  }
+
+  function aplicarRecurrente(errores, textoOk) {
+    if (errores.length) return A.avisarError(errores.join(' '));
+    S.recAccion = null;
+    if (A.guardar()) S.aviso = { tipo: 'ok', texto: textoOk };
+    A.render();
+  }
+
+  function editarRecurrenteForm(f) {
+    aplicarRecurrente(L.editarRecurrente(S.estado, f.getAttribute('data-id'), leerRecurrente(f)), 'Pago fijo actualizado.');
+  }
+
+  function importeRecurrenteForm(f) {
+    aplicarRecurrente(
+      L.cambiarImporte(S.estado, f.getAttribute('data-id'), f.elements.desde.value, f.elements.monto.value),
+      'Importe cambiado desde ' + (f.elements.desde.value ? A.mesCorto(f.elements.desde.value) : 'ese mes') + '.'
+    );
+  }
+
+  function finalizarRecurrenteForm(f) {
+    aplicarRecurrente(L.finalizarRecurrente(S.estado, f.getAttribute('data-id'), f.elements.hasta.value),
+      'Pago fijo finalizado. Sus pagos quedan guardados.');
+  }
+
+  function borrarRecurrenteUI(id) {
+    var idx = A.indiceDe(S.estado.recurrentes, id);
+    if (idx === -1) return;
+    var item = S.estado.recurrentes[idx];
+    var errores = L.borrarRecurrente(S.estado, id);
+    if (errores.length) return A.avisarError(errores.join(' '));
+    S.recAccion = null;
+    if (A.guardar()) registrarBorrado('recurrentes', item, idx, 'Pago fijo borrado.');
+    A.render();
+  }
+
+  // "Este mes no se paga" y "Este mes es otro monto", desde el menú de cada ocurrencia.
+  function omitirMes(id, mes) {
+    var errores = L.ponerExcepcion(S.estado, id, mes, 'omitir');
+    if (errores.length) return A.avisarError(errores.join(' '));
+    S.menuOcurrencia = null;
+    if (A.guardar()) S.aviso = { tipo: 'ok', texto: 'Listo: ' + A.mesCorto(mes) + ' no se paga. Lo podés deshacer en Ajustes › Pagos fijos.' };
+    A.render();
+  }
+
+  function montoMesForm(f) {
+    var id = f.getAttribute('data-id');
+    var mes = f.getAttribute('data-mes');
+    var errores = L.ponerExcepcion(S.estado, id, mes, 'monto', f.elements.monto.value);
+    if (errores.length) return A.avisarError(errores.join(' '));
+    S.menuOcurrencia = null;
+    if (A.guardar()) S.aviso = { tipo: 'ok', texto: 'En ' + A.mesCorto(mes) + ' el monto es ' + fmt(L.parseMonto(f.elements.monto.value)) + '.' };
+    A.render();
+  }
+
+  function quitarExcepcionUI(id, mes, tipo) {
+    var errores = L.quitarExcepcion(S.estado, id, mes, tipo);
+    if (errores.length) return A.avisarError(errores.join(' '));
+    if (A.guardar()) S.aviso = { tipo: 'ok', texto: 'Cambio de ' + A.mesCorto(mes) + ' quitado.' };
+    A.render();
+  }
+
+  // ---------- Renombrar y editar notas ----------
+
+  function renombrarForm(f) {
+    var errores = L.renombrar(S.estado, f.getAttribute('data-coleccion'), f.getAttribute('data-id'), f.elements.nombre.value);
+    if (errores.length) return A.avisarError(errores.join(' '));
+    S.renombrando = null;
+    if (A.guardar()) S.aviso = { tipo: 'ok', texto: 'Nombre cambiado. Los movimientos siguen igual.' };
+    A.render();
+  }
+
+  function editarNotaForm(f) {
+    var errores = L.editarNota(S.estado, f.getAttribute('data-id'), f.elements.texto.value);
+    if (errores.length) return A.avisarError(errores.join(' '));
+    S.editandoNota = null;
+    if (A.guardar()) S.aviso = { tipo: 'ok', texto: 'Nota actualizada.' };
     A.render();
   }
 
@@ -208,7 +320,8 @@
       id: L.uid(),
       nombre: nombre,
       tipo: tipo,
-      area: L.AREAS.indexOf(area) === -1 ? 'personal' : area
+      area: L.AREAS.indexOf(area) === -1 ? 'personal' : area,
+      presupuestos: []
     });
     if (A.guardar()) S.aviso = { tipo: 'ok', texto: 'Categoría agregada.' };
     A.render();
@@ -217,13 +330,17 @@
   function guardarPresupuesto(f) {
     var c = A.buscar(S.estado.categorias, f.getAttribute('data-id'));
     if (!c) return;
-    c.presupuesto = L.parseMonto(f.elements.presupuesto.value);
+    // El cambio vale desde este mes: los meses anteriores conservan su presupuesto.
+    var mes = L.hoyISO().slice(0, 7);
+    var errores = L.fijarPresupuesto(S.estado, c.id, mes, f.elements.presupuesto.value);
+    if (errores.length) return A.avisarError(errores.join(' '));
+    var monto = L.presupuestoVigente(c, mes);
     if (A.guardar()) {
       S.aviso = {
         tipo: 'ok',
-        texto: c.presupuesto
-          ? 'Presupuesto de ' + c.nombre + ': ' + fmt(c.presupuesto) + ' por mes.'
-          : 'Quitado el presupuesto de ' + c.nombre + '.'
+        texto: monto
+          ? 'Presupuesto de ' + c.nombre + ': ' + fmt(monto) + ' por mes, desde ' + A.mesCorto(mes) + '.'
+          : 'Sin presupuesto para ' + c.nombre + ' desde ' + A.mesCorto(mes) + '.'
       };
     }
     A.render();
@@ -411,7 +528,17 @@
   }
 
   A.guardarMovimiento = guardarMovimiento;
-  A.marcarRealizado = marcarRealizado;
+  A.confirmarPago = confirmarPago;
+  A.nuevoRecurrente = nuevoRecurrente;
+  A.editarRecurrenteForm = editarRecurrenteForm;
+  A.importeRecurrenteForm = importeRecurrenteForm;
+  A.finalizarRecurrenteForm = finalizarRecurrenteForm;
+  A.borrarRecurrenteUI = borrarRecurrenteUI;
+  A.omitirMes = omitirMes;
+  A.montoMesForm = montoMesForm;
+  A.quitarExcepcionUI = quitarExcepcionUI;
+  A.renombrarForm = renombrarForm;
+  A.editarNotaForm = editarNotaForm;
   A.abrirEdicion = abrirEdicion;
   A.cancelarEdicion = cancelarEdicion;
   A.deshacerBorrado = deshacerBorrado;

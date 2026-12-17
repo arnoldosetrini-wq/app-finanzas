@@ -182,7 +182,7 @@ test('cuentaEnUso y categoriaEnUso impiden borrar lo que tiene movimientos', () 
 });
 
 function conPresupuesto(e, nombre, monto) {
-  cat(e, nombre).presupuesto = monto;
+  cat(e, nombre).presupuestos = [{ desde: '2026-01', monto: monto }];
   return cat(e, nombre);
 }
 
@@ -242,12 +242,14 @@ test('actualizarMovimiento reemplaza los datos, conserva el id y valida', () => 
   assert.deepEqual(L.actualizarMovimiento(e, 'no-existe', {}), ['No encontré ese movimiento.']);
 });
 
-test('importarJSON agrega presupuesto 0 a respaldos anteriores', () => {
+test('importarJSON deja sin presupuesto a las categorías de respaldos anteriores que no tenían', () => {
   const e = estadoDePrueba();
   const viejo = JSON.parse(L.exportarJSON(e));
-  viejo.categorias.forEach((c) => { delete c.presupuesto; });
+  viejo.version = 1;
+  viejo.categorias.forEach((c) => { delete c.presupuestos; });
   const nuevo = L.importarJSON(JSON.stringify(viejo));
-  assert.ok(nuevo.categorias.every((c) => c.presupuesto === 0));
+  assert.ok(nuevo.categorias.every((c) => Array.isArray(c.presupuestos) && c.presupuestos.length === 0));
+  assert.deepEqual(nuevo.recurrentes, []);
 });
 
 test('pascua calcula la Semana Santa de cada año', () => {
@@ -546,7 +548,8 @@ test('migrar lleva un respaldo viejo (sin versión, sin notas ni presupuestos) a
   assert.equal(m.version, L.VERSION_DATOS);
   assert.deepEqual(m.notas, []);
   assert.deepEqual(m.feriadosAjustes, []);
-  assert.equal(m.categorias[0].presupuesto, 0);
+  assert.deepEqual(m.categorias[0].presupuestos, []);
+  assert.deepEqual(m.recurrentes, []);
 });
 
 test('migrar rechaza datos de una versión más nueva en vez de tocarlos', () => {
@@ -566,7 +569,7 @@ test('importarJSON acepta un respaldo versión 1 sin notas ni presupuestos y lo 
   const d = L.importarJSON(texto);
   assert.equal(d.version, L.VERSION_DATOS);
   assert.deepEqual(d.notas, []);
-  assert.equal(d.categorias[0].presupuesto, 0);
+  assert.deepEqual(d.categorias[0].presupuestos, []);
 });
 
 // ---------- Etapa 4: calendario .ics y recordatorio de respaldo ----------
@@ -628,4 +631,240 @@ test('diasEntre cuenta días de calendario, también entre años', () => {
   assert.equal(L.diasEntre('2026-12-17', '2026-12-17'), 0);
   assert.equal(L.diasEntre('2026-12-31', '2027-01-01'), 1);
   assert.equal(L.diasEntre('2027-03-01', '2027-02-27'), -2);
+});
+
+// ---------- Etapa 5 ----------
+
+// Estado con un pago fijo "Alquiler" de 1.000.000 el día 10, desde enero de 2027, creado en enero.
+function conAlquiler(extra) {
+  const e = estadoDePrueba();
+  const errores = L.crearRecurrente(e, Object.assign({
+    nombre: 'Alquiler depto', categoriaId: cat(e, 'Alquiler').id, cuentaId: e.cuentas[0].id,
+    monto: '1.000.000', diaVencimiento: 10, desde: '2027-01'
+  }, extra || {}), '2027-01-02');
+  assert.deepEqual(errores, []);
+  return { e, r: e.recurrentes[0] };
+}
+const estadoDe = (e, mes, hoy) => L.ocurrencias(e, mes, mes, hoy)[0];
+
+test('migrar v1 → v2: el presupuesto pasa a un tramo desde el mes de la migración', () => {
+  const m = L.migrar({
+    version: 1,
+    cuentas: [{ id: 'c1', nombre: 'Banco', saldoInicial: 0, ahorro: false }],
+    categorias: [{ id: 'g1', nombre: 'Comida', tipo: 'gasto', area: 'personal', presupuesto: 500000 },
+      { id: 'g2', nombre: 'Ropa', tipo: 'gasto', area: 'personal', presupuesto: 0 }],
+    movimientos: []
+  }, '2026-12-17');
+  assert.equal(m.version, 2);
+  assert.deepEqual(m.categorias[0].presupuestos, [{ desde: '2026-12', monto: 500000 }]);
+  assert.equal('presupuesto' in m.categorias[0], false);
+  assert.deepEqual(m.categorias[1].presupuestos, []);
+  assert.deepEqual(m.recurrentes, []);
+});
+
+test('presupuesto por vigencia: cambiarlo no altera los meses pasados', () => {
+  const e = estadoDePrueba();
+  const id = cat(e, 'Supermercado').id;
+  assert.deepEqual(L.fijarPresupuesto(e, id, '2026-11', '500.000'), []);
+  assert.deepEqual(L.fijarPresupuesto(e, id, '2027-01', '800.000'), []);
+  agregar(e, { tipo: 'gasto', fecha: '2026-12-05', monto: 450000, estado: 'realizado', cuentaId: e.cuentas[0].id, categoriaId: id });
+  agregar(e, { tipo: 'gasto', fecha: '2027-01-05', monto: 450000, estado: 'realizado', cuentaId: e.cuentas[0].id, categoriaId: id });
+  assert.equal(L.estadoPresupuestos(e, '2026-12')[0].presupuesto, 500000);
+  assert.equal(L.estadoPresupuestos(e, '2026-12')[0].situacion, 'alerta');
+  assert.equal(L.estadoPresupuestos(e, '2027-01')[0].presupuesto, 800000);
+  assert.equal(L.estadoPresupuestos(e, '2027-01')[0].situacion, 'ok');
+  assert.equal(L.estadoPresupuestos(e, '2026-10').length, 0, 'antes del primer tramo no hay presupuesto');
+  // Poner 0 quita el límite desde ese mes, sin tocar los anteriores.
+  L.fijarPresupuesto(e, id, '2027-02', '0');
+  assert.equal(L.estadoPresupuestos(e, '2027-02').length, 0);
+  assert.equal(L.estadoPresupuestos(e, '2027-01').length, 1);
+  assert.ok(L.fijarPresupuesto(e, cat(e, 'Salario').id, '2027-01', 1000).length > 0, 'solo categorías de gasto');
+});
+
+test('marcarPagado guarda la fecha de vencimiento y usa la fecha de pago elegida', () => {
+  const e = estadoDePrueba();
+  const m = agregar(e, { tipo: 'gasto', fecha: '2026-12-10', monto: 1000, estado: 'pendiente', cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Internet').id });
+  assert.deepEqual(L.marcarPagado(e, m.id, '2026-12-17'), []);
+  assert.equal(m.estado, 'realizado');
+  assert.equal(m.fecha, '2026-12-17');
+  assert.equal(m.fechaVencimiento, '2026-12-10');
+  assert.ok(L.marcarPagado(e, m.id, '2026-12-18').length > 0, 'ya está realizado');
+  const n = agregar(e, { tipo: 'gasto', fecha: '2026-12-10', monto: 1000, estado: 'pendiente', cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Internet').id });
+  assert.ok(L.marcarPagado(e, n.id, '17/12').length > 0, 'fecha no válida');
+  // Al editarlo después, la fecha de vencimiento se conserva.
+  L.actualizarMovimiento(e, m.id, { tipo: 'gasto', fecha: '2026-12-17', monto: 1500, estado: 'realizado', cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Internet').id });
+  assert.equal(e.movimientos.find((x) => x.id === m.id).fechaVencimiento, '2026-12-10');
+});
+
+test('pago fijo: día 31 en un mes más corto vence el último día del mes', () => {
+  const { e } = conAlquiler({ diaVencimiento: 31 });
+  const fechas = L.ocurrencias(e, '2027-01', '2027-04', '2027-01-02').map((o) => o.fecha);
+  assert.deepEqual(fechas, ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
+  const { e: e2 } = conAlquiler({ diaVencimiento: 30, desde: '2028-02' });
+  assert.equal(estadoDe(e2, '2028-02', '2028-02-01').fecha, '2028-02-29', 'año bisiesto');
+});
+
+test('pago fijo: cambio de importe en marzo vale de marzo en adelante', () => {
+  const { e, r } = conAlquiler();
+  assert.deepEqual(L.cambiarImporte(e, r.id, '2027-03', '1.200.000'), []);
+  const montos = L.ocurrencias(e, '2027-01', '2027-04', '2027-01-02').map((o) => o.monto);
+  assert.deepEqual(montos, [1000000, 1000000, 1200000, 1200000]);
+  assert.ok(L.cambiarImporte(e, r.id, '2026-12', 5).length > 0, 'no antes del inicio');
+});
+
+test('pago fijo: un pago adelantado o atrasado cuenta para su mes previsto', () => {
+  const { e, r } = conAlquiler();
+  // Febrero se paga adelantado, el 28 de enero.
+  assert.deepEqual(L.pagarOcurrencia(e, r.id, '2027-02', '2027-01-28'), []);
+  // Enero se paga atrasado, el 15 de febrero.
+  assert.equal(estadoDe(e, '2027-01', '2027-02-12').estado, 'vencida');
+  assert.deepEqual(L.pagarOcurrencia(e, r.id, '2027-01', '2027-02-15'), []);
+  const [ene, feb] = L.ocurrencias(e, '2027-01', '2027-02', '2027-02-16');
+  assert.equal(ene.estado, 'pagada');
+  assert.equal(feb.estado, 'pagada');
+  const pagoFeb = e.movimientos.find((m) => m.mesPrevisto === '2027-02');
+  assert.equal(pagoFeb.fecha, '2027-01-28');
+  assert.equal(pagoFeb.fechaVencimiento, '2027-02-10');
+  assert.equal(pagoFeb.recurrenciaId, r.id);
+  assert.ok(L.pagarOcurrencia(e, r.id, '2027-02', '2027-02-10').length > 0, 'no se paga dos veces');
+});
+
+test('pago fijo: un pago parcial deja lo que falta como pendiente', () => {
+  const { e, r } = conAlquiler();
+  assert.deepEqual(L.pagarOcurrencia(e, r.id, '2027-01', '2027-01-05', '400.000'), []);
+  const o = estadoDe(e, '2027-01', '2027-01-20');
+  assert.equal(o.estado, 'parcial');
+  assert.equal(o.restante, 600000);
+  const pe = L.resumenPendientes(e, '2027-01-20', 30);
+  const ene = pe.pagos.find((p) => p.mesPrevisto === '2027-01');
+  assert.equal(ene.monto, 600000);
+});
+
+test('pago fijo: un mes omitido no se cuenta, y "otro monto" cambia solo ese mes', () => {
+  const { e, r } = conAlquiler();
+  assert.deepEqual(L.ponerExcepcion(e, r.id, '2027-02', 'omitir'), []);
+  assert.deepEqual(L.ponerExcepcion(e, r.id, '2027-03', 'monto', '700.000'), []);
+  const os = L.ocurrencias(e, '2027-01', '2027-04', '2027-05-01');
+  assert.deepEqual(os.map((o) => o.estado), ['vencida', 'omitida', 'vencida', 'vencida']);
+  assert.deepEqual(os.map((o) => o.monto), [1000000, 1000000, 700000, 1000000]);
+  const pe = L.resumenPendientes(e, '2027-05-01', 30);
+  assert.equal(pe.totalVencidos, 1000000 + 700000 + 1000000);
+  assert.deepEqual(L.quitarExcepcion(e, r.id, '2027-02', 'omitir'), []);
+  assert.equal(estadoDe(e, '2027-02', '2027-05-01').estado, 'vencida');
+});
+
+test('pago fijo: borrar el pago vuelve la ocurrencia a vencida', () => {
+  const { e, r } = conAlquiler();
+  L.pagarOcurrencia(e, r.id, '2027-01', '2027-01-09');
+  assert.equal(estadoDe(e, '2027-01', '2027-01-20').estado, 'pagada');
+  e.movimientos = e.movimientos.filter((m) => m.recurrenciaId !== r.id);
+  assert.equal(estadoDe(e, '2027-01', '2027-01-20').estado, 'vencida');
+});
+
+test('pago fijo: vencidas solo desde el mes en que se creó, y sin contar dos veces un pendiente cargado', () => {
+  // Creado en enero de 2027, pero vale desde octubre de 2026.
+  const { e, r } = conAlquiler({ desde: '2026-10' });
+  const os = L.ocurrencias(e, '2026-10', '2027-01', '2027-01-20');
+  assert.deepEqual(os.map((o) => o.estado), ['anterior', 'anterior', 'anterior', 'vencida']);
+  let pe = L.resumenPendientes(e, '2027-01-20', 30);
+  assert.equal(pe.vencidos.length, 1);
+  assert.equal(pe.totalProximos, 1000000, 'febrero entra en los próximos 30 días');
+  // Si ya hay un pendiente cargado para enero con ese pago fijo, no se suma la ocurrencia.
+  const m = agregar(e, { tipo: 'gasto', fecha: '2027-01-10', monto: 1000000, estado: 'pendiente', cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Alquiler').id });
+  m.recurrenciaId = r.id;
+  m.mesPrevisto = '2027-01';
+  pe = L.resumenPendientes(e, '2027-01-20', 30);
+  assert.equal(pe.vencidos.length, 1);
+  assert.equal(pe.totalVencidos, 1000000);
+});
+
+test('pago fijo: cada 3 meses, finalizar y borrar', () => {
+  const { e, r } = conAlquiler({ cadaMeses: 3 });
+  assert.deepEqual(L.ocurrencias(e, '2027-01', '2027-07', '2027-01-02').map((o) => o.mes), ['2027-01', '2027-04', '2027-07']);
+  assert.deepEqual(L.finalizarRecurrente(e, r.id, '2027-04'), []);
+  assert.deepEqual(L.ocurrencias(e, '2027-01', '2027-12', '2027-01-02').map((o) => o.mes), ['2027-01', '2027-04']);
+  L.pagarOcurrencia(e, r.id, '2027-01', '2027-01-10');
+  assert.match(L.borrarRecurrente(e, r.id).join(' '), /finalizalo/);
+  const { e: e2, r: r2 } = conAlquiler();
+  assert.deepEqual(L.borrarRecurrente(e2, r2.id), []);
+  assert.equal(e2.recurrentes.length, 0);
+});
+
+test('pago fijo: validaciones al crear y al editar', () => {
+  const e = estadoDePrueba();
+  const base = { nombre: 'X', categoriaId: cat(e, 'Alquiler').id, cuentaId: e.cuentas[0].id, monto: 1000, diaVencimiento: 10, desde: '2027-01' };
+  assert.match(L.crearRecurrente(e, Object.assign({}, base, { diaVencimiento: 32 })).join(' '), /1 a 31/);
+  assert.match(L.crearRecurrente(e, Object.assign({}, base, { monto: '' })).join(' '), /mayor que cero/);
+  assert.match(L.crearRecurrente(e, Object.assign({}, base, { categoriaId: cat(e, 'Salario').id })).join(' '), /categoría de gasto/);
+  assert.match(L.crearRecurrente(e, Object.assign({}, base, { desde: '2027-13' })).join(' '), /desde qué mes/);
+  assert.equal(e.recurrentes.length, 0);
+  const { e: e2, r } = conAlquiler();
+  assert.deepEqual(L.editarRecurrente(e2, r.id, { nombre: 'Alquiler casa', categoriaId: r.categoriaId, cuentaId: e2.cuentas[1].id, diaVencimiento: 5 }), []);
+  assert.equal(r.nombre, 'Alquiler casa');
+  assert.equal(r.diaVencimiento, 5);
+  assert.ok(L.editarRecurrente(e2, r.id, { nombre: '', categoriaId: r.categoriaId, cuentaId: r.cuentaId, diaVencimiento: 5 }).length > 0);
+  assert.equal(r.nombre, 'Alquiler casa', 'no cambia si hay errores');
+});
+
+test('pagos fijos: el respaldo con pagos fijos se exporta e importa igual, y se rechaza si está roto', () => {
+  const { e, r } = conAlquiler();
+  L.pagarOcurrencia(e, r.id, '2027-01', '2027-01-09');
+  L.ponerExcepcion(e, r.id, '2027-02', 'fecha', '2027-02-15');
+  const vuelta = L.importarJSON(L.exportarJSON(e));
+  assert.deepEqual(vuelta.recurrentes, e.recurrentes);
+  assert.deepEqual(vuelta.movimientos, e.movimientos);
+  const roto = JSON.parse(L.exportarJSON(e));
+  roto.recurrentes[0].diaVencimiento = 0;
+  assert.throws(() => L.importarJSON(JSON.stringify(roto)), /pago fijo/);
+  const huerfano = JSON.parse(L.exportarJSON(e));
+  huerfano.recurrentes = [];
+  assert.throws(() => L.importarJSON(JSON.stringify(huerfano)), /no existe/);
+});
+
+test('pagos fijos en el calendario y en el .ics', () => {
+  const { e, r } = conAlquiler();
+  const dia = L.construirMes(e, 2027, 1, '2027-01-02').celdas.find((c) => c && c.fecha === '2027-01-10');
+  assert.equal(dia.ocurrencias.length, 1);
+  assert.equal(dia.ocurrencias[0].estado, 'pendiente');
+  const ics = L.exportarICS(e, '2027-01-02', 60);
+  assert.ok(ics.includes('UID:rec-' + r.id + '-2027-01@finanzas'));
+  assert.ok(ics.includes('SUMMARY:Pagar: Alquiler depto ₲ 1.000.000'));
+  assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 2, 'enero y febrero entran en 60 días');
+});
+
+test('renombrar cuentas y categorías sin repetir nombres', () => {
+  const e = estadoDePrueba();
+  const m = agregar(e, { tipo: 'gasto', fecha: '2026-12-01', monto: 1000, estado: 'realizado', cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Internet').id });
+  assert.deepEqual(L.renombrar(e, 'cuentas', e.cuentas[0].id, '  Continental  '), []);
+  assert.equal(e.cuentas[0].nombre, 'Continental');
+  assert.equal(m.cuentaId, e.cuentas[0].id, 'el movimiento sigue en la misma cuenta');
+  assert.match(L.renombrar(e, 'cuentas', e.cuentas[0].id, 'itaú').join(' '), /Ya existe una cuenta/);
+  assert.deepEqual(L.renombrar(e, 'categorias', cat(e, 'Internet').id, 'Internet fibra'), []);
+  assert.match(L.renombrar(e, 'categorias', cat(e, 'Internet fibra').id, 'alquiler').join(' '), /Ya existe una categoría/);
+  // Una categoría de ingreso puede llamarse igual que una de gasto.
+  assert.deepEqual(L.renombrar(e, 'categorias', cat(e, 'Otros ingresos').id, 'Alquiler'), []);
+  assert.ok(L.renombrar(e, 'cuentas', e.cuentas[0].id, '').length > 0);
+});
+
+test('editar notas, notas de los próximos 7 días y transferencias pendientes', () => {
+  const e = estadoDePrueba();
+  L.crearNota(e, '2026-12-20', 'Pagar contadora');
+  L.crearNota(e, '2026-12-30', 'Lejos');
+  L.crearNota(e, '2026-12-10', 'Pasada');
+  const nota = e.notas[0];
+  assert.deepEqual(L.editarNota(e, nota.id, ' Pagar a la contadora '), []);
+  assert.equal(nota.texto, 'Pagar a la contadora');
+  assert.ok(L.editarNota(e, nota.id, '  ').length > 0);
+  assert.deepEqual(L.notasProximas(e, '2026-12-17').map((n) => n.texto), ['Pagar a la contadora']);
+  agregar(e, { tipo: 'transferencia', fecha: '2026-12-22', monto: 5000, estado: 'pendiente', cuentaId: e.cuentas[0].id, cuentaDestinoId: e.cuentas[1].id });
+  agregar(e, { tipo: 'transferencia', fecha: '2026-12-19', monto: 3000, estado: 'pendiente', cuentaId: e.cuentas[0].id, cuentaDestinoId: e.cuentas[1].id });
+  agregar(e, { tipo: 'transferencia', fecha: '2026-12-18', monto: 1000, estado: 'realizado', cuentaId: e.cuentas[0].id, cuentaDestinoId: e.cuentas[1].id });
+  assert.deepEqual(L.transferenciasPendientes(e).map((m) => m.monto), [3000, 5000]);
+});
+
+test('una cuenta o categoría usada por un pago fijo queda en uso (no se puede borrar)', () => {
+  const { e, r } = conAlquiler();
+  assert.equal(L.cuentaEnUso(e, r.cuentaId), true);
+  assert.equal(L.categoriaEnUso(e, r.categoriaId), true);
+  assert.equal(L.cuentaEnUso(e, e.cuentas[4].id), false);
 });

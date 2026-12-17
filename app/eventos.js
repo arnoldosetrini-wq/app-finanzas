@@ -8,7 +8,31 @@
 
   // Cada data-accion tiene su función. Se llama con el elemento que se tocó.
   var ACCIONES = {
-    'marcar': function (el) { A.marcarRealizado(el.getAttribute('data-id')); },
+    // Pagos: abrir el formulario de pago (con fecha) de un pendiente o de un mes de un pago fijo.
+    'pagar': function (el) { S.pagando = el.getAttribute('data-clave'); S.menuOcurrencia = null; A.render(); },
+    'cancelar-pago': function () { S.pagando = null; A.render(); },
+    'menu-ocurrencia': function (el) {
+      var clave = el.getAttribute('data-clave');
+      S.menuOcurrencia = S.menuOcurrencia === clave ? null : clave;
+      S.pagando = null;
+      A.render();
+    },
+    'omitir-mes': function (el) { A.omitirMes(el.getAttribute('data-id'), el.getAttribute('data-mes')); },
+    'quitar-excepcion': function (el) {
+      A.quitarExcepcionUI(el.getAttribute('data-id'), el.getAttribute('data-mes'), el.getAttribute('data-que'));
+    },
+    // Pagos fijos en Ajustes: abre el formulario de editar, cambiar importe o finalizar.
+    'rec-accion': function (el) {
+      var id = el.getAttribute('data-id');
+      var que = el.getAttribute('data-que');
+      S.recAccion = S.recAccion && S.recAccion.id === id && S.recAccion.que === que ? null : { id: id, que: que };
+      A.render();
+    },
+    'rec-borrar': function (el) { A.borrarRecurrenteUI(el.getAttribute('data-id')); },
+    'renombrar': function (el) { S.renombrando = el.getAttribute('data-clave'); A.render(); },
+    'cancelar-renombrar': function () { S.renombrando = null; A.render(); },
+    'editar-nota': function (el) { S.editandoNota = el.getAttribute('data-id'); A.render(); },
+    'cancelar-nota': function () { S.editandoNota = null; A.render(); },
     'borrar-mov': function (el) { A.borrarMovimiento(el.getAttribute('data-id')); },
     'borrar-cuenta': function (el) { A.borrarCuenta(el.getAttribute('data-id')); },
     'borrar-categoria': function (el) { A.borrarCategoria(el.getAttribute('data-id')); },
@@ -100,6 +124,14 @@
     else if (tipo === 'nota') A.guardarNota(f);
     else if (tipo === 'feriado-mover') A.moverFeriadoForm(f);
     else if (tipo === 'feriado-agregar') A.agregarFeriadoForm(f);
+    else if (tipo === 'pagar') A.confirmarPago(f);
+    else if (tipo === 'monto-mes') A.montoMesForm(f);
+    else if (tipo === 'rec-nuevo') A.nuevoRecurrente(f);
+    else if (tipo === 'rec-editar') A.editarRecurrenteForm(f);
+    else if (tipo === 'rec-importe') A.importeRecurrenteForm(f);
+    else if (tipo === 'rec-finalizar') A.finalizarRecurrenteForm(f);
+    else if (tipo === 'renombrar') A.renombrarForm(f);
+    else if (tipo === 'editar-nota') A.editarNotaForm(f);
     else if (tipo === 'respaldo-cifrado') A.descargarCifrado(f);
     else if (tipo === 'abrir-cifrado') A.abrirCifrado(f);
   });

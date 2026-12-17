@@ -7,17 +7,67 @@
   var S = A.S;
   var esc = A.esc, fmt = A.fmt, signado = A.signado, signadoNeto = A.signadoNeto;
 
+  // Una fila de "Próximos pagos": un gasto pendiente cargado o un mes de un pago fijo (m.ocurrencia).
   function filaPago(m, hoy) {
-    return '<li class="fila-mov pend">' +
-      '<div class="izq">' +
-        '<div class="titulo">' + esc(A.nombreCategoria(m.categoriaId)) + '</div>' +
-        '<div class="sub">' + A.fechaCorta(m.fecha) + ' · ' + esc(A.nombreCuenta(m.cuentaId)) + ' · ' + A.textoPlazo(m.fecha, hoy) + '</div>' +
+    var clave = m.ocurrencia ? 'rec|' + m.recurrenciaId + '|' + m.mesPrevisto : 'mov|' + m.id;
+    var claveMenu = m.recurrenciaId + '|' + m.mesPrevisto;
+    var titulo = m.ocurrencia
+      ? esc(m.nombre) + ' <span class="chip">pago fijo</span>' + (m.situacion === 'parcial' ? ' <span class="chip">falta</span>' : '')
+      : esc(A.nombreCategoria(m.categoriaId));
+    var acciones;
+    if (S.pagando === clave) {
+      acciones = A.formPago(clave, 'gasto', m.ocurrencia ? m.monto : null);
+    } else if (m.ocurrencia && S.menuOcurrencia === claveMenu) {
+      acciones = '<div class="acciones">' +
+          '<button class="mini" type="button" data-accion="omitir-mes" data-id="' + esc(m.recurrenciaId) + '" data-mes="' + esc(m.mesPrevisto) + '">Este mes no se paga</button>' +
+          '<button class="mini" type="button" data-accion="menu-ocurrencia" data-clave="' + esc(claveMenu) + '">Cerrar</button>' +
+        '</div>' +
+        '<form class="inline" data-form="monto-mes" data-id="' + esc(m.recurrenciaId) + '" data-mes="' + esc(m.mesPrevisto) + '">' +
+          '<label class="sub">Este mes es otro monto <input class="dinero chico" name="monto" inputmode="numeric" value="' + L.formatearNumero(m.monto) + '"></label>' +
+          '<button class="mini" type="submit">OK</button>' +
+        '</form>';
+    } else {
+      acciones = '<div class="acciones">' + A.botonPagar(clave, 'gasto') +
+        (m.ocurrencia ? '<button class="mini" type="button" data-accion="menu-ocurrencia" data-clave="' + esc(claveMenu) + '" aria-label="Más opciones de este mes">Más…</button>' : '') +
+      '</div>';
+    }
+    return '<li class="pend">' +
+      '<div class="fila-mov">' +
+        '<div class="izq">' +
+          '<div class="titulo">' + titulo + '</div>' +
+          '<div class="sub">' + A.fechaCorta(m.fecha) + ' · ' + esc(A.nombreCuenta(m.cuentaId)) + ' · ' + A.textoPlazo(m.fecha, hoy) + '</div>' +
+        '</div>' +
+        '<div class="derecha"><b class="gasto">' + signado(m.monto, '−') + '</b></div>' +
       '</div>' +
-      '<div class="derecha">' +
-        '<b class="gasto">' + signado(m.monto, '−') + '</b>' +
-        '<div class="acciones"><button class="mini" data-accion="marcar" data-id="' + m.id + '">Pagado</button></div>' +
-      '</div>' +
+      acciones +
     '</li>';
+  }
+
+  // Notas de los próximos 7 días (si hay).
+  function vistaNotasProximas(hoy) {
+    var notas = L.notasProximas(S.estado, hoy, 7);
+    if (!notas.length) return '';
+    return '<h2>Notas de los próximos días</h2><ul class="lista">' + notas.map(function (n) {
+      return '<li><div class="fila-mov"><div class="izq">' +
+        '<div class="sub">' + esc(A.fechaLarga(n.fecha)) + (n.fecha === hoy ? ' · hoy' : '') + '</div>' +
+        '<div class="texto-nota">' + esc(n.texto) + '</div>' +
+      '</div></div></li>';
+    }).join('') + '</ul>';
+  }
+
+  // Transferencias pendientes (si hay), en su propia lista, con el botón "Hecha".
+  function vistaTransferenciasPendientes(hoy) {
+    var lista = L.transferenciasPendientes(S.estado);
+    if (!lista.length) return '';
+    return '<h2>Transferencias pendientes</h2><ul class="lista">' + lista.map(function (m) {
+      var clave = 'mov|' + m.id;
+      return '<li class="pend"><div class="fila-mov"><div class="izq">' +
+          '<div class="titulo">' + esc(A.nombreCuenta(m.cuentaId)) + ' → ' + esc(A.nombreCuenta(m.cuentaDestinoId)) + '</div>' +
+          '<div class="sub">' + A.fechaCorta(m.fecha) + (m.nota ? ' · ' + esc(m.nota) : '') + ' · ' + A.textoPlazo(m.fecha, hoy) + '</div>' +
+        '</div><div class="derecha"><b>' + fmt(m.monto) + '</b></div></div>' +
+        (S.pagando === clave ? A.formPago(clave, 'transferencia') : '<div class="acciones">' + A.botonPagar(clave, 'transferencia') + '</div>') +
+      '</li>';
+    }).join('') + '</ul>';
   }
 
   // Texto "↑ 12 % vs. noviembre" con la variación del mes frente al anterior.
@@ -139,6 +189,8 @@
       (pe.pagos.some(function (m) { return m.fecha >= hoy; })
         ? '<button class="secundario" type="button" data-accion="exportar-ics">Agregar vencimientos al calendario</button>'
         : '') +
+      vistaTransferenciasPendientes(hoy) +
+      vistaNotasProximas(hoy) +
 
       '<h2>Este mes · ' + esc(A.nombreMes(Number(mesActual.slice(0, 4)), Number(mesActual.slice(5, 7)))) + '</h2>' +
       '<div class="segmento" role="group" aria-label="Ver el resumen de">' +
