@@ -1,0 +1,70 @@
+# Control financiero (app para el celular)
+
+App personal para registrar cuentas, ingresos, gastos, transferencias y pagos pendientes, en guaraníes. Se instala en el celular como una app y funciona sin internet.
+
+## Qué hace (versión 1)
+
+- **Inicio:** "Podés gastar" (disponible menos pagos pendientes), vencidos, pagos de los próximos 30 días, por cobrar, resultado del mes con variación frente al mes anterior, gastos por categoría y saldos por cuenta. El botón 👁 oculta los montos.
+- **+ Cargar:** gasto, ingreso o transferencia, con monto (y en palabras), categorías más usadas, cuenta, fecha, nota y estado (realizado o pendiente).
+- **Movimientos:** lista por fecha, con buscador (nota, categoría o cuenta), filtro por mes, opción de marcar pendientes como pagados o cobrados, editar y borrar. Al borrar aparece "Deshacer" durante 6 segundos.
+- **Presupuesto mensual por categoría** (se carga en Ajustes): en Inicio ves cuánto llevás de cada uno, con alerta al 80 % y aviso de exceso.
+- **Calendario** (en Movimientos > Calendario): cada día muestra sus movimientos, feriados y notas con puntos de colores. Tocás un día para ver el detalle y anotar algo. Los feriados siguen la Ley 7544/2025 y la Semana Santa se calcula sola para cualquier año. Los feriados móviles se pueden mover, y se puede agregar un feriado extra, en Ajustes > Feriados del año.
+- **Cuentas:** saldo inicial de cada banco o efectivo, y cuentas de ahorro (no cuentan como disponible).
+- **Ajustes:** categorías propias, feriados del año, respaldo en JSON, exportación a CSV para Excel, importación de respaldo. Antes de importar o borrar todo, la app descarga un respaldo de lo que hay.
+
+Reglas, igual que el Excel de control: lo pendiente no mueve saldos hasta marcarlo como realizado; las transferencias no son ingreso ni gasto; los montos son números enteros.
+
+## Dónde se guardan los datos
+
+Dentro del navegador o de la app instalada en **ese** dispositivo. Por eso:
+
+- Un celular y una computadora tienen datos separados.
+- Si borrás los datos del navegador o desinstalás la app, se pierden. Hacé un respaldo (Ajustes > Descargar respaldo) y guardalo en OneDrive.
+
+La sincronización entre dispositivos con una base de datos en la nube es la siguiente etapa.
+
+## Probar en la computadora
+
+Abrí `index.html` con el navegador. El modo sin conexión solo funciona cuando la app está publicada en internet (ver abajo).
+
+Pruebas de la lógica (requiere Node 18 o superior):
+
+```
+node --test tests/logica.test.js
+```
+
+## Publicar (para usarla desde el celular)
+
+El celular necesita un enlace `https`. Opción gratuita: **GitHub Pages**.
+
+1. Crear una cuenta gratuita en GitHub.
+2. Crear un repositorio nuevo, por ejemplo `finanzas-personal`, y subir todos los archivos de esta carpeta.
+3. En el repositorio: Settings > Pages > Deploy from a branch > `main` / `(root)`.
+4. El enlace queda en `https://TU-USUARIO.github.io/finanzas-personal/`.
+
+No hay datos en ese servidor: solo se publica el código. Cada persona que abra el enlace empieza con su propia información en su dispositivo.
+
+## Instalar en el celular
+
+- **Android (Chrome):** abrir el enlace > menú ⋮ > "Instalar aplicación" o "Agregar a pantalla principal".
+- **iPhone (Safari):** abrir el enlace > botón Compartir > "Agregar a pantalla de inicio". Tiene que hacerse desde Safari.
+
+## Archivos
+
+| Archivo | Para qué |
+|---|---|
+| `index.html` | Estructura de la pantalla |
+| `styles.css` | Diseño (se adapta al modo oscuro del celular) |
+| `logica.js` | Cuentas, saldos, validaciones, respaldos y exportaciones (sin pantalla) |
+| `app.js` | Pantallas y acciones |
+| `sw.js` | Modo sin conexión |
+| `manifest.webmanifest` | Datos para instalar la app (nombre, íconos, colores) |
+| `tests/logica.test.js` | Pruebas de la lógica |
+
+Si cambiás algún archivo de la app, subí el número de `VERSION` en `sw.js` para que los celulares descarguen la versión nueva.
+
+## Próxima etapa
+
+- Sincronización en la nube con cuenta propia (por ejemplo Supabase) para usar los mismos datos en el celular y en la computadora.
+- Cargar los presupuestos de `Control_financiero_2026.xlsx` (hoja Listas, columna E) en Ajustes.
+- Importar las cuentas y categorías del Excel `Control_financiero_2026.xlsx`.
