@@ -23,6 +23,7 @@
     mesFiltro: '',
     limiteMov: PASO_LISTA,
     areaResumen: 'todo',
+    mesResumen: null, // 'AAAA-MM' elegido con las flechas en Inicio; null = el mes actual
     aviso: null,             // mensaje que se muestra una vez en la próxima pantalla
     deshacer: null,          // último borrado, para poder volver atrás (6 segundos)
     enfocarMonto: false,

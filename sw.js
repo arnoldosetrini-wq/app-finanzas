@@ -1,6 +1,6 @@
 // Modo sin conexión. Si cambiás algún archivo, subí el número de versión
 // para que los celulares descarguen la copia nueva.
-const VERSION = 'finanzas-v10';
+const VERSION = 'finanzas-v11';
 const ARCHIVOS = [
   './',
   './index.html',

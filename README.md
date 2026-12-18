@@ -4,7 +4,7 @@ App personal para registrar cuentas, ingresos, gastos, transferencias y pagos pe
 
 ## Qué hace (versión 1)
 
-- **Inicio:** "Podés gastar" (disponible menos pagos pendientes), vencidos, pagos de los próximos 30 días, por cobrar, resultado del mes con variación frente al mes anterior, gastos por categoría y saldos por cuenta. El botón 👁 oculta los montos.
+- **Inicio:** la fecha del día y una tarjeta grande con "Podés gastar" y un gráfico de cómo baja tu saldo en los próximos 30 días. Debajo: vencidos, próximos y por cobrar; "A pagar" con la fecha de cada pago y cuánto te queda después; el mes (con flechas para ver meses anteriores) con lo que entró, lo que salió, "Te sobró" y en qué se fue; presupuestos en verde, ámbar o rojo; y "Dónde está la plata". El botón 👁 oculta los montos.
 - **+ Cargar:** gasto, ingreso o transferencia, con monto (y en palabras), categorías más usadas, cuenta, fecha, nota y estado (realizado o pendiente).
 - **Movimientos:** lista por fecha, con buscador (nota, categoría o cuenta), filtro por mes, botón "Pagado" o "Cobrado" en los pendientes (pide la fecha real del pago y guarda la fecha de vencimiento), editar y borrar. Al borrar aparece "Deshacer" durante 6 segundos.
 - **Presupuesto mensual por categoría** (se carga en Ajustes; un cambio vale desde el mes en que lo hacés, sin tocar los meses anteriores): en Inicio ves cuánto llevás de cada uno, con alerta al 80 % y aviso de exceso.

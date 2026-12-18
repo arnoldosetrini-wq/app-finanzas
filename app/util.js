@@ -139,6 +139,26 @@
     '</form>';
   }
 
+  // Ícono según el nombre de la categoría o cuenta (solo decorativo).
+  var ICONOS = [
+    [/super|almac|despensa|mercad|compras/, '🛒'], [/combust|nafta|gasoil|diesel|surtidor/, '⛽'],
+    [/internet|wifi|cable|tigo|claro/, '📶'], [/alquiler|casa|vivienda|expensa/, '🏠'],
+    [/luz|ande|electric/, '💡'], [/agua|essap/, '💧'], [/tel[eé]fono|celular/, '📱'],
+    [/contador|impuesto|ips|factura/, '🧾'], [/pr[eé]stamo|cuota|cr[eé]dito|tarjeta/, '💳'],
+    [/salud|m[eé]dic|farmac|seguro/, '🩺'], [/comida|restaur|delivery|almuerzo|cena/, '🍽️'],
+    [/ocio|salida|cine|diversi/, '🎉'], [/gimnas|deporte/, '🏋️'], [/educa|curso|colegio|facultad|universidad/, '🎓'],
+    [/ropa|vestim/, '👕'], [/transporte|uber|bolt|taxi|pasaje/, '🚌'], [/auto|veh[ií]culo|taller|mec[aá]nic|repuesto/, '🚗'],
+    [/sueldo|salario|cobro|venta|honorario|ingreso/, '💰'], [/ahorro|cooperativa|plazo fijo/, '🏦'],
+    [/efectivo|billetera/, '💵'], [/banco|ita[uú]|continental|basa|ueno|vision|familiar|gnb|atlas|sudameris/, '🏛️'],
+    [/regalo/, '🎁'], [/mascota|veterin/, '🐾'], [/hogar|limpieza|mueble/, '🧹'], [/proyecta|obra|empresa/, '🏗️']
+  ];
+  function icono(nombre) {
+    var n = String(nombre || '').toLowerCase();
+    for (var i = 0; i < ICONOS.length; i++) if (ICONOS[i][0].test(n)) return ICONOS[i][1];
+    return '🏷️';
+  }
+
+  A.icono = icono;
   A.esc = esc;
   A.mesCorto = mesCorto;
   A.palabraPago = palabraPago;

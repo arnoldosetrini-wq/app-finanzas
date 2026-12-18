@@ -11,6 +11,8 @@
     // Pagos: abrir el formulario de pago (con fecha) de un pendiente o de un mes de un pago fijo.
     'pagar': function (el) { S.pagando = el.getAttribute('data-clave'); S.menuOcurrencia = null; A.render(); },
     'cancelar-pago': function () { S.pagando = null; A.render(); },
+    // Flechas del resumen del mes en Inicio.
+    'mes-resumen': function (el) { S.mesResumen = el.getAttribute('data-mes'); A.render(); },
     'menu-ocurrencia': function (el) {
       var clave = el.getAttribute('data-clave');
       S.menuOcurrencia = S.menuOcurrencia === clave ? null : clave;

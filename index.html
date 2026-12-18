@@ -16,7 +16,10 @@
 <body>
   <header class="app">
     <div class="fila-encabezado">
-      <h1>Control financiero</h1>
+      <div class="titulos">
+        <h1 id="titulo">Control financiero</h1>
+        <div id="subtitulo" class="sub">Montos en guaraníes</div>
+      </div>
       <button id="btn-ojo" class="boton-ojo" type="button" data-accion="ocultar-montos" aria-pressed="false" aria-label="Ocultar montos" title="Ocultar montos">👁</button>
     </div>
   </header>
@@ -26,11 +29,11 @@
   </main>
 
   <nav class="tabs" aria-label="Secciones">
-    <button data-tab="inicio">Inicio</button>
-    <button data-tab="movimientos">Movimientos</button>
-    <button data-tab="cargar" class="cargar">+ Cargar</button>
-    <button data-tab="cuentas">Cuentas</button>
-    <button data-tab="ajustes">Ajustes</button>
+    <button data-tab="inicio"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></button>
+    <button data-tab="movimientos"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>Movimientos</span></button>
+    <button data-tab="cargar" class="cargar"><span class="mas" aria-hidden="true">+</span><span>Cargar</span></button>
+    <button data-tab="cuentas"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3z"/></svg><span>Cuentas</span></button>
+    <button data-tab="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Ajustes</span></button>
   </nav>
 
   <script src="logica.js"></script>

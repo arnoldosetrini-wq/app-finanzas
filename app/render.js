@@ -13,6 +13,22 @@
     b.setAttribute('aria-label', S.prefs.ocultarMontos ? 'Mostrar montos' : 'Ocultar montos');
   }
 
+  var TITULOS = { movimientos: 'Movimientos', cargar: 'Cargar', cuentas: 'Cuentas', ajustes: 'Ajustes' };
+
+  function actualizarTitulo() {
+    var t = document.getElementById('titulo');
+    var s = document.getElementById('subtitulo');
+    if (!t || !s) return;
+    if (S.vista === 'inicio') {
+      var f = A.fechaLarga(window.Logica.hoyISO());
+      t.textContent = f.charAt(0).toUpperCase() + f.slice(1);
+      s.textContent = 'Montos en guaraníes';
+    } else {
+      t.textContent = TITULOS[S.vista] || 'Control financiero';
+      s.textContent = 'Control financiero';
+    }
+  }
+
   function avisarError(texto) {
     S.aviso = { tipo: 'error', texto: texto };
     render();
@@ -27,6 +43,7 @@
       else b.removeAttribute('aria-current');
     });
     actualizarBotonOjo();
+    actualizarTitulo();
     var caja = document.getElementById('contenido');
 
     // Datos de una versión más nueva: no se muestra nada que se pueda cambiar.

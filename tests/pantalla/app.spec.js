@@ -38,7 +38,7 @@ test('1. cargar un gasto realizado baja el saldo de la cuenta y el disponible', 
   await expect(page.locator('.aviso')).toContainText('Guardado: gasto de');
 
   await irA(page, 'inicio');
-  await expect(page.locator('#contenido .grande')).toContainText('950.000');
+  await expect(page.locator('#contenido .hero-monto')).toContainText('950.000');
   await irA(page, 'cuentas');
   await expect(page.locator('#contenido')).toContainText('950.000');
 });

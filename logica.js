@@ -369,6 +369,23 @@
     };
   }
 
+  // Cómo baja el disponible si se paga todo lo pendiente de los próximos 'dias' días, en orden.
+  // Los vencidos se cuentan hoy. Los cobros no suman: todavía no son plata segura.
+  // 'fin' es igual a resumenDisponible().podesGastar.
+  function proyeccionSaldo(estado, hoy, dias) {
+    var d = dias || 30;
+    var pe = resumenPendientes(estado, hoy, d);
+    var inicio = resumenCuentas(estado).disponible;
+    var saldo = inicio;
+    var minimo = inicio;
+    var pasos = pe.vencidos.concat(pe.proximos).map(function (m) {
+      saldo -= m.monto;
+      if (saldo < minimo) minimo = saldo;
+      return { fecha: m.fecha < hoy ? hoy : m.fecha, monto: m.monto, saldo: saldo, mov: m };
+    });
+    return { inicio: inicio, fin: saldo, minimo: minimo, hasta: sumarDias(hoy, d), dias: d, pasos: pasos };
+  }
+
   // Monto en palabras cortas, para leerlo de un vistazo: "1,2 millones", "350 mil", "1 millón".
   function montoEnPalabras(n) {
     var valor = Math.round(Number(n) || 0);
@@ -1341,6 +1358,7 @@
     importarJSON: importarJSON,
     migrar: migrar,
     resumenDisponible: resumenDisponible,
+    proyeccionSaldo: proyeccionSaldo,
     categoriasFrecuentes: categoriasFrecuentes,
     montoEnPalabras: montoEnPalabras,
     mesAnterior: mesAnterior,

@@ -868,3 +868,25 @@ test('una cuenta o categoría usada por un pago fijo queda en uso (no se puede b
   assert.equal(L.categoriaEnUso(e, r.categoriaId), true);
   assert.equal(L.cuentaEnUso(e, e.cuentas[4].id), false);
 });
+
+test('proyeccionSaldo: baja el disponible pago por pago, cuenta los vencidos hoy y termina en "podés gastar"', () => {
+  const e = estadoDePrueba(); // disponible 1.050.000
+  const hoy = '2026-11-07';
+  agregar(e, { tipo: 'gasto', fecha: '2026-11-20', monto: 200000, estado: 'pendiente',
+    cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Alquiler').id });
+  agregar(e, { tipo: 'gasto', fecha: '2026-11-01', monto: 100000, estado: 'pendiente',
+    cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Contadora').id }); // vencido
+  agregar(e, { tipo: 'gasto', fecha: '2027-03-01', monto: 500000, estado: 'pendiente',
+    cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Gimnasio').id }); // fuera de 30 días
+  agregar(e, { tipo: 'ingreso', fecha: '2026-11-15', monto: 800000, estado: 'pendiente',
+    cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Otros ingresos').id }); // no suma
+  const p = L.proyeccionSaldo(e, hoy, 30);
+  assert.equal(p.inicio, 1050000);
+  assert.deepEqual(p.pasos.map((x) => [x.fecha, x.saldo]), [['2026-11-07', 950000], ['2026-11-20', 750000]]);
+  assert.equal(p.fin, L.resumenDisponible(e, hoy).podesGastar);
+  assert.equal(p.minimo, 750000);
+  assert.equal(p.hasta, '2026-12-07');
+  const vacio = L.proyeccionSaldo(estadoDePrueba(), hoy);
+  assert.equal(vacio.pasos.length, 0);
+  assert.equal(vacio.fin, 1050000);
+});
