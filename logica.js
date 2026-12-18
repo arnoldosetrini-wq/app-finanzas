@@ -1230,6 +1230,7 @@
         return n;
       });
       if (!Array.isArray(datos.recurrentes)) datos.recurrentes = [];
+      // eslint-disable-next-line no-useless-assignment -- deja v al día para la próxima migración
       v = 2;
     }
     datos.version = VERSION_DATOS;

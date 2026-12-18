@@ -153,7 +153,7 @@ test('exportarCSV usa punto y coma, escapa comillas y pone BOM para Excel', () =
     cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Familia').id, nota: 'regalo; "cumple"' });
   const csv = L.exportarCSV(e);
   assert.equal(csv.charCodeAt(0), 0xfeff);
-  const lineas = csv.replace(/^﻿/, '').trim().split('\r\n');
+  const lineas = csv.replace(/^\uFEFF/, '').trim().split('\r\n');
   assert.equal(lineas[0], 'fecha;tipo;estado;monto;categoria;area;cuenta;cuenta_destino;nota');
   assert.equal(lineas[1], '2026-11-09;gasto;realizado;1500;Familia;personal;Banco Continental;;"regalo; ""cumple"""');
 });
@@ -341,7 +341,7 @@ test('exportarCSV neutraliza celdas que Excel leería como fórmula', () => {
   const e = estadoDePrueba();
   agregar(e, { tipo: 'gasto', fecha: '2026-11-09', monto: 1500, estado: 'realizado',
     cuentaId: e.cuentas[0].id, categoriaId: cat(e, 'Familia').id, nota: '=SUMA(A1)' });
-  const lineas = L.exportarCSV(e).replace(/^﻿/, '').trim().split('\r\n');
+  const lineas = L.exportarCSV(e).replace(/^\uFEFF/, '').trim().split('\r\n');
   assert.ok(lineas[1].endsWith(";'=SUMA(A1)"), lineas[1]);
 });
 

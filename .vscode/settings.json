@@ -1,0 +1,17 @@
+{
+  // Ortografía: textos en español, código en inglés.
+  "cSpell.language": "es,en",
+  "cSpell.words": [
+    "PROYECTA", "guaraníes", "Itaú", "Logica", "logica", "recurrentes", "ocurrencia", "ocurrencias",
+    "vencidos", "voseo", "webmanifest", "serviceworker", "PBKDF", "msedge", "uFEFF"
+  ],
+  "cSpell.ignorePaths": ["node_modules", "package-lock.json", "test-results"],
+  // ESLint marca los errores al escribir; Error Lens los muestra en la misma línea.
+  "eslint.validate": ["javascript"],
+  "errorLens.enabledDiagnosticLevels": ["error", "warning"],
+  // Prettier queda disponible con Shift+Alt+F, pero no reformatea solo al guardar
+  // (el código tiene su propio estilo y cambiarlo todo de golpe ensuciaría el historial).
+  "editor.formatOnSave": false,
+  "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "files.eol": "\n"
+}

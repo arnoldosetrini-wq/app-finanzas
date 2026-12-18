@@ -5,9 +5,13 @@
   "description": "Control financiero personal (PWA). La app no usa npm: estas dependencias son solo para las pruebas.",
   "scripts": {
     "test": "node --test tests/logica.test.js tests/cifrado.test.js",
-    "test:pantalla": "playwright test"
+    "test:pantalla": "playwright test",
+    "lint": "eslint ."
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0"
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
   }
 }

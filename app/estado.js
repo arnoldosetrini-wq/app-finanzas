@@ -54,7 +54,7 @@
   // ---------- Preferencias ----------
 
   function cargarPrefs() {
-    var p = null;
+    var p;
     try { p = JSON.parse(localStorage.getItem(CLAVE_PREFS)); } catch (e) { p = null; }
     if (!p || typeof p !== 'object') p = {};
     p.ultimaCuenta = p.ultimaCuenta && typeof p.ultimaCuenta === 'object' ? p.ultimaCuenta : {};
@@ -120,7 +120,7 @@
       console.error('No se pudo leer el almacenamiento:', e);
     }
     if (raw !== null) {
-      var datos = null;
+      var datos;
       try { datos = JSON.parse(raw); } catch (e) { datos = null; }
       // Datos de una versión más nueva de la app: no son dañados. Se dejan intactos y se bloquea
       // el guardado, para no pisarlos con datos vacíos.

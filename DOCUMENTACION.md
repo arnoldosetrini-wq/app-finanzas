@@ -100,7 +100,7 @@ Constantes importantes:
 - Preferencias de pantalla: `finanzas-personal-prefs`, con `{ ultimaCuenta: { gasto, ingreso, transferencia }, ocultarMontos, ultimoRespaldo, cambiosDesde }`. No forma parte de los datos ni de los respaldos.
 - Copia de datos que no se pudieron leer: `finanzas-personal-v1-danado-AAAA-MM-DD` (si ya existe una de ese día, se agrega `-2`, `-3`…). Nunca se borra sola.
 - Versión de los datos: `VERSION_DATOS` en `logica.js` (hoy 2: pagos fijos y presupuesto por vigencia). Un cambio de formato sube este número y agrega un paso en `migrar()`.
-- Versión de caché del service worker: `finanzas-v11`. Hay que subirla cada vez que cambie un archivo de la app, para que los celulares descarguen la versión nueva.
+- Versión de caché del service worker: `finanzas-v12`. Hay que subirla cada vez que cambie un archivo de la app, para que los celulares descarguen la versión nueva.
 
 ## 6. Modelo de datos
 

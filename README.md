@@ -54,7 +54,29 @@ Simulan un celular de 390 px: cargan, marcan, editan, borran, exportan e importa
 
 Las pruebas levantan solas un servidor local en `http://localhost:5181` y lo cierran al terminar. Si ese puerto está ocupado, se puede usar otro con la variable `PUERTO`. Si una prueba falla, el registro queda en la carpeta `test-results`.
 
-En GitHub, cada vez que se sube un cambio, la pestaña **Actions** corre las dos baterías de pruebas. Si alguna falla, aparece una X roja.
+### Revisión del código (ESLint)
+
+```
+npm run lint
+```
+
+Busca errores comunes (variables mal escritas, comparaciones dudosas, código que no se usa). La configuración está en `eslint.config.js`.
+
+### Antes de cada commit
+
+En esta computadora, Git corre solo `npm run lint` y `npm test` antes de cada commit (archivo `.git/hooks/pre-commit`, que no se sube a GitHub). Si algo falla, el commit no se hace.
+
+### En VS Code
+
+Al abrir la carpeta, VS Code recomienda las extensiones del proyecto (`.vscode/extensions.json`): ESLint y Error Lens (errores en la misma línea), Prettier (Shift+Alt+F para ordenar un archivo), GitLens, Playwright Test (correr las pruebas de pantalla con un botón), Live Preview (ver la app dentro del editor) y el corrector de ortografía en español.
+
+### Probar en el celular conectado a la computadora
+
+1. En el Android: Ajustes › Acerca del teléfono › tocar 7 veces "Número de compilación" para activar las Opciones de desarrollador; después activar **Depuración por USB**.
+2. Conectar el celular por USB y aceptar el aviso en el teléfono.
+3. En Chrome o Edge de la computadora, abrir `chrome://inspect` (o `edge://inspect`) y tocar **inspect** debajo de la app. Se ven la consola y los errores del celular.
+
+En GitHub, cada vez que se sube un cambio, la pestaña **Actions** corre ESLint y las dos baterías de pruebas. Si algo falla, aparece una X roja.
 
 ## Publicar (para usarla desde el celular)
 
@@ -91,6 +113,7 @@ No hay datos en ese servidor: solo se publica el código. Cada persona que abra 
 | `sw.js` | Modo sin conexión |
 | `manifest.webmanifest` | Datos para instalar la app (nombre, íconos, colores) |
 | `tests/logica.test.js`, `tests/cifrado.test.js` | Pruebas de la lógica y del cifrado |
+| `eslint.config.js`, `.prettierrc.json`, `.vscode/` | Revisión del código, formato y configuración del editor |
 | `tests/pantalla/` | Pruebas de pantalla (Playwright) y el servidor local para correrlas |
 | `package.json`, `playwright.config.js` | Solo para las pruebas: la app en sí no usa npm |
 | `.github/workflows/pruebas.yml` | Corre las pruebas en GitHub en cada envío |

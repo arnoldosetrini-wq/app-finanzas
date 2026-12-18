@@ -20,6 +20,9 @@ jobs:
       - name: Instalar dependencias de prueba
         run: npm ci
 
+      - name: Revisión del código (ESLint)
+        run: npm run lint
+
       - name: Pruebas de lógica
         run: npm test
 
