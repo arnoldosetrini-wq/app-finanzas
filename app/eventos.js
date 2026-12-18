@@ -132,7 +132,6 @@
     else if (tipo === 'rec-finalizar') A.finalizarRecurrenteForm(f);
     else if (tipo === 'renombrar') A.renombrarForm(f);
     else if (tipo === 'editar-nota') A.editarNotaForm(f);
-    else if (tipo === 'respaldo-cifrado') A.descargarCifrado(f);
     else if (tipo === 'abrir-cifrado') A.abrirCifrado(f);
   });
 

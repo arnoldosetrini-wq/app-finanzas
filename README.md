@@ -52,7 +52,7 @@ Simulan un celular de 390 px: cargan, marcan, editan, borran, exportan e importa
    npm run test:pantalla
    ```
 
-Las pruebas levantan solas un servidor local en `http://localhost:8080` y lo cierran al terminar. Si el puerto está ocupado, cerrá el programa que lo usa. Si una prueba falla, el registro queda en la carpeta `test-results`.
+Las pruebas levantan solas un servidor local en `http://localhost:5181` y lo cierran al terminar. Si ese puerto está ocupado, se puede usar otro con la variable `PUERTO`. Si una prueba falla, el registro queda en la carpeta `test-results`.
 
 En GitHub, cada vez que se sube un cambio, la pestaña **Actions** corre las dos baterías de pruebas. Si alguna falla, aparece una X roja.
 
@@ -86,7 +86,7 @@ No hay datos en ese servidor: solo se publica el código. Cada persona que abra 
 | `app/acciones.js` | Guardar, pagar (con fecha), pagos fijos, renombrar, borrar (con Deshacer), feriados, respaldos e importación |
 | `app/eventos.js` | Botones y formularios (cada `data-accion` tiene su función) |
 | `app/main.js` | Arranque: carga los datos y dibuja la primera pantalla |
-| `cifrado.js` | Respaldo cifrado con contraseña (WebCrypto, sin librerías) |
+| `cifrado.js` | Abre respaldos con contraseña hechos con versiones anteriores (WebCrypto, sin librerías) |
 | `tipos.js` | Descripción de los datos (para el editor, no se carga en la página) |
 | `sw.js` | Modo sin conexión |
 | `manifest.webmanifest` | Datos para instalar la app (nombre, íconos, colores) |

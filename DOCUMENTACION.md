@@ -35,7 +35,7 @@ Reemplaza y amplía un Excel de control financiero que ya existía. El objetivo 
 15. Movimientos: buscar por nota, categoría o cuenta; filtrar por mes; mostrar de a 100.
 16. Resumen del mes: comparación con el mes anterior, gastos por categoría en barras, y filtro Personal | PROYECTA | Todo.
 17. Borrar movimientos, notas, cuentas, categorías y pagos fijos se puede deshacer durante 6 segundos, sin pedir confirmación.
-18. Respaldo cifrado con contraseña, recordatorio de respaldo y vencimientos al calendario del celular (.ics).
+18. Recordatorio de respaldo y vencimientos al calendario del celular (.ics).
 19. **Pagos fijos** (alquiler, cuotas, servicios): se cargan una vez y aparecen solos cada mes en Próximos pagos, en el calendario y en el .ics. Importe por vigencia, excepciones por mes ("este mes no se paga", "este mes es otro monto"), pagos parciales, adelantados y atrasados.
 20. "Pagado / Cobrado / Hecha" pide la fecha de pago (hoy por defecto) y guarda la fecha de vencimiento original.
 21. Presupuesto por vigencia: cambiarlo vale desde el mes actual y no altera los meses pasados.
@@ -84,7 +84,7 @@ app-finanzas/
 ├── apple-touch-icon.png  Ícono iPhone (180 px)
 ├── README.md             Instrucciones de uso, publicación e instalación
 ├── DOCUMENTACION.md      Este documento
-├── cifrado.js            Respaldo cifrado con contraseña (WebCrypto), sin DOM. Exporta window.Cifrado
+├── cifrado.js            Lee respaldos cifrados con contraseña de versiones anteriores (WebCrypto), sin DOM. Exporta window.Cifrado
 ├── tipos.js              Tipos de datos en JSDoc (para // @ts-check de logica.js)
 ├── package.json          Solo para las pruebas de pantalla (la app no usa npm)
 ├── playwright.config.js  Configuración de las pruebas de pantalla
@@ -100,7 +100,7 @@ Constantes importantes:
 - Preferencias de pantalla: `finanzas-personal-prefs`, con `{ ultimaCuenta: { gasto, ingreso, transferencia }, ocultarMontos, ultimoRespaldo, cambiosDesde }`. No forma parte de los datos ni de los respaldos.
 - Copia de datos que no se pudieron leer: `finanzas-personal-v1-danado-AAAA-MM-DD` (si ya existe una de ese día, se agrega `-2`, `-3`…). Nunca se borra sola.
 - Versión de los datos: `VERSION_DATOS` en `logica.js` (hoy 2: pagos fijos y presupuesto por vigencia). Un cambio de formato sube este número y agrega un paso en `migrar()`.
-- Versión de caché del service worker: `finanzas-v9`. Hay que subirla cada vez que cambie un archivo de la app, para que los celulares descarguen la versión nueva.
+- Versión de caché del service worker: `finanzas-v10`. Hay que subirla cada vez que cambie un archivo de la app, para que los celulares descarguen la versión nueva.
 
 ## 6. Modelo de datos
 
@@ -249,8 +249,8 @@ Valores permitidos:
 - "Borrar todos los datos" también descarga antes un respaldo: `finanzas-antes-de-borrar-AAAA-MM-DD.json`.
 - Si lo guardado en `localStorage` no se puede leer, se copia tal cual en `finanzas-personal-v1-danado-AAAA-MM-DD` y se avisa. En Ajustes aparece "Descargar copia dañada" mientras exista esa copia. Si no se puede ni copiar, la app no guarda nada hasta que se libere espacio.
 - Si lo guardado es de una versión más nueva de la app, no se copia como dañado ni se toca: la app muestra un aviso, no muestra ni guarda nada, y pide recargar con conexión para actualizarse. Así no se pisan los datos con una base vacía.
-- **Respaldo cifrado** (Ajustes): PBKDF2 con SHA-256 y 600.000 iteraciones deriva la clave desde la contraseña; AES-GCM cifra, con sal (16 bytes) e IV (12 bytes) aleatorios en cada respaldo. Archivo `finanzas-respaldo-cifrado-AAAA-MM-DD.json` con `{ formato: "finanzas-cifrado", version: 1, sal, iv, iteraciones, datos }` en base64. La contraseña se pide dos veces, con mínimo 8 caracteres, y se avisa que si se olvida el respaldo no se puede abrir. El respaldo sin cifrar sigue disponible.
-- "Importar respaldo" acepta los dos: si el archivo está cifrado, Ajustes pide la contraseña. Con una contraseña equivocada (o un archivo modificado) no se importa nada y se puede volver a intentar. Al leer, se rechazan archivos con iteraciones fuera de 100.000–10.000.000 o de una versión más nueva.
+- **Respaldo cifrado (solo lectura desde el 18/12/2026):** a pedido del usuario, Ajustes ya no ofrece crear respaldos con contraseña; queda solo el respaldo común (.json). cifrado.js se conserva para poder importar los que se hayan hecho antes. Formato: PBKDF2 con SHA-256 y 600.000 iteraciones deriva la clave desde la contraseña; AES-GCM cifra, con sal (16 bytes) e IV (12 bytes) aleatorios en cada respaldo. Archivo `finanzas-respaldo-cifrado-AAAA-MM-DD.json` con `{ formato: "finanzas-cifrado", version: 1, sal, iv, iteraciones, datos }` en base64. La contraseña se pide dos veces, con mínimo 8 caracteres, y se avisa que si se olvida el respaldo no se puede abrir. El respaldo sin cifrar sigue disponible.
+- "Importar respaldo" acepta los comunes y los cifrados viejos: si el archivo está cifrado, Ajustes pide la contraseña. Con una contraseña equivocada (o un archivo modificado) no se importa nada y se puede volver a intentar. Al leer, se rechazan archivos con iteraciones fuera de 100.000–10.000.000 o de una versión más nueva.
 - **Recordatorio de respaldo:** las preferencias del dispositivo guardan `ultimoRespaldo` (último respaldo descargado, común o cifrado) y `cambiosDesde` (día del primer cambio guardado después). Si hubo cambios y pasaron más de 7 días desde el último respaldo (o desde el primer cambio, si nunca hubo respaldo), Inicio muestra "Hace X días que no hacés un respaldo" con un botón para descargarlo. Cuenta cualquier cambio de datos, no solo movimientos. Los respaldos automáticos antes de importar o borrar no cuentan.
 - Al arrancar, la app pide `navigator.storage.persist()` para que el navegador no borre los datos por falta de espacio. Ajustes muestra si el navegador lo aceptó.
 - **Vencimientos al calendario:** `vencimientos-AAAA-MM-DD.ics` (iCalendar) con cada gasto pendiente de hoy a 60 días: evento de día completo "Pagar: <categoría> ₲ <monto>", la cuenta y la nota en la descripción, y un aviso 15 horas antes del inicio (el día anterior a las 9:00). UID `<id del movimiento>@finanzas`, así al volver a importarlo no se duplica. Líneas de hasta 75 bytes y texto escapado según el formato.
@@ -330,7 +330,7 @@ Barra inferior: **Inicio | Movimientos | + Cargar | Cuentas | Ajustes**. Arriba 
 1. **Sin sincronización:** cada navegador o app instalada tiene sus propios datos. Celular y computadora no se comparten.
 2. **En iPhone**, la app instalada podría guardar sus datos aparte de Safari (comportamiento de iOS, no verificado en un iPhone real).
 3. **Sin autenticación ni PIN:** cualquiera con el celular desbloqueado puede abrirla.
-4. **Los datos no están cifrados** en `localStorage`. Solo el respaldo cifrado lo está.
+4. **Los datos no están cifrados** en `localStorage` ni en el respaldo: quien tenga el archivo .json puede leerlo. Guardalo en un lugar privado (OneDrive personal).
 5. **Feriados:** la lista sigue la Ley 7544/2025 (texto leído en bacn.gov.py). No incluye el 15 de agosto "eventualmente" como Día de Transmisión del Mando, ni los feriados extra que decrete el Poder Ejecutivo por su cuenta, salvo que se carguen a mano como ajuste.
 6. **Presupuesto por vigencia:** al migrar a la versión 2, el presupuesto que había vale desde el mes de la migración; los meses anteriores quedan sin presupuesto.
 7. **Pagos fijos:** solo gastos (no ingresos fijos como el salario). La excepción "otra fecha" existe en la lógica pero todavía no tiene botón en la pantalla.

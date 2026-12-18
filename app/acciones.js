@@ -422,26 +422,6 @@
     }
   }
 
-  // Respaldo cifrado: la contraseña se pide dos veces. Cifrar tarda uno o dos segundos en el celular.
-  function descargarCifrado(f) {
-    var clave = f.elements.clave.value;
-    var errores = window.Cifrado.validarClave(clave, f.elements.repetida.value);
-    if (errores.length) return A.avisarError(errores.join(' '));
-    var boton = f.querySelector('button[type="submit"]');
-    if (boton) {
-      boton.disabled = true;
-      boton.textContent = 'Cifrando…';
-    }
-    window.Cifrado.cifrarTexto(L.exportarJSON(S.estado), clave).then(function (archivo) {
-      A.descargar('finanzas-respaldo-cifrado-' + L.hoyISO() + '.json', archivo, 'application/json');
-      marcarRespaldo();
-      S.aviso = { tipo: 'ok', texto: 'Respaldo cifrado descargado. Guardá la contraseña en un lugar seguro: sin ella no se puede abrir.' };
-      A.render();
-    }, function (e) {
-      A.avisarError('No se pudo cifrar: ' + e.message);
-    });
-  }
-
   // Archivo .ics con los gastos pendientes de los próximos 60 días, para Google Calendar.
   function exportarICS() {
     var ics = L.exportarICS(S.estado, L.hoyISO(), 60);
@@ -561,6 +541,5 @@
   A.importarArchivo = importarArchivo;
   A.abrirCifrado = abrirCifrado;
   A.cancelarImportacion = cancelarImportacion;
-  A.descargarCifrado = descargarCifrado;
   A.exportarICS = exportarICS;
 })();

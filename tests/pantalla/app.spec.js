@@ -186,26 +186,22 @@ test('11. sin elegir cuenta ni categoría: la app avisa y no guarda', async ({ p
   expect(movs.movimientos).toHaveLength(0);
 });
 
-test('12. respaldo cifrado: con la contraseña mal no se importa; con la buena, los datos quedan iguales', async ({ page }) => {
+test('12. no se crean respaldos con contraseña, pero uno viejo cifrado se importa solo con la contraseña correcta', async ({ page }) => {
   await page.goto('/');
   await cargarGasto(page, '70000');
   const antes = await datosGuardados(page);
 
   await irA(page, 'ajustes');
-  const form = page.locator('form[data-form="respaldo-cifrado"]');
-  await form.locator('[name="clave"]').fill('clave-segura-1');
-  await form.locator('[name="repetida"]').fill('clave-segura-2');
-  await form.locator('button[type="submit"]').click();
-  await expect(page.locator('.aviso.error')).toContainText('no coinciden');
-
-  await form.locator('[name="clave"]').fill('clave-segura-1');
-  await form.locator('[name="repetida"]').fill('clave-segura-1');
-  const [descarga] = await Promise.all([page.waitForEvent('download'), form.locator('button[type="submit"]').click()]);
-  expect(descarga.suggestedFilename()).toMatch(/^finanzas-respaldo-cifrado-\d{4}-\d{2}-\d{2}\.json$/);
-  const ruta = await descarga.path();
-  const contenido = require('fs').readFileSync(ruta, 'utf8');
+  // Ya no hay formulario para crear respaldos con contraseña, solo el respaldo común.
+  await expect(page.locator('form[data-form="respaldo-cifrado"]')).toHaveCount(0);
+  await expect(page.locator('[data-accion="exportar-json"]')).toBeVisible();
+  // Un respaldo cifrado hecho con una versión anterior se sigue pudiendo importar.
+  const contenido = await page.evaluate(() => window.Cifrado.cifrarTexto(window.Logica.exportarJSON(JSON.parse(localStorage.getItem('finanzas-personal-v1'))), 'clave-segura-1'));
   expect(contenido).toContain('"formato": "finanzas-cifrado"');
   expect(contenido).not.toContain('Supermercado');
+  const ruta = require('path').join(test.info().outputDir, 'respaldo-cifrado.json');
+  require('fs').mkdirSync(test.info().outputDir, { recursive: true });
+  require('fs').writeFileSync(ruta, contenido);
 
   await page.locator('[data-accion="reiniciar"]').click();
   await expect(page.locator('.aviso')).toContainText('Datos borrados');

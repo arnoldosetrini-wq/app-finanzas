@@ -1,12 +1,12 @@
 // Servidor estático mínimo para las pruebas de pantalla. No tiene dependencias.
-// Sirve la carpeta del proyecto en http://localhost:8080. El modo sin conexión
+// Sirve la carpeta del proyecto en http://localhost:5181 (o el de PUERTO). El modo sin conexión
 // necesita http o https, por eso las pruebas no abren los archivos directamente.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const PUERTO = Number(process.env.PUERTO) || 8080;
+const PUERTO = Number(process.env.PUERTO) || 5181;
 const TIPOS = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',

@@ -222,20 +222,10 @@
           '<button class="secundario" data-accion="descargar-danada">Descargar copia dañada</button>' : '') +
         '<button class="secundario" data-accion="exportar-json">Descargar respaldo (.json)</button>' +
         '<button class="secundario" data-accion="exportar-csv">Exportar movimientos a Excel (.csv)</button>' +
-        '<label class="secundario boton-archivo">Importar respaldo (común o cifrado)' +
+        '<label class="secundario boton-archivo">Importar respaldo' +
           '<input type="file" id="archivo" accept=".json,application/json">' +
         '</label>' +
       '</section>' +
-
-      '<h2>Respaldo cifrado</h2>' +
-      '<form class="formulario" data-form="respaldo-cifrado" autocomplete="off">' +
-        '<p class="ayuda">El respaldo queda protegido con una contraseña: sin ella nadie puede leerlo. ' +
-          '<b>Si olvidás la contraseña, el respaldo no se puede abrir de ninguna forma.</b> ' +
-          'Mínimo ' + window.Cifrado.CLAVE_MINIMA + ' caracteres.</p>' +
-        '<label class="campo">Contraseña<input type="password" name="clave" autocomplete="new-password"></label>' +
-        '<label class="campo">Repetí la contraseña<input type="password" name="repetida" autocomplete="new-password"></label>' +
-        '<button class="principal" type="submit">Descargar respaldo cifrado</button>' +
-      '</form>' +
 
       '<h2>Vencimientos al calendario</h2>' +
       '<section class="tarjeta">' +
